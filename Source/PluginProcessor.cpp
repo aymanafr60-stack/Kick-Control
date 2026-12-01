@@ -86,6 +86,27 @@ APVTS::ParameterLayout KickProcessor::createLayout()
     addPct ("comp", "Comp", d.comp);
     addPct ("clip", "Clip", d.clip);
     addPct ("volume", "Volume", d.volume);
+
+    // --- rumble
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "rmb_on", 1 }, "Rumble On", d.rmbOn));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "rmb_size", 1 }, "Rumble Size", NormalisableRange<float> (0.0f, 1.0f), d.rmbSize,
+                    AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
+                    { return String (0.4f * std::pow (15.0f, v), 1) + " s"; })));
+    addPct ("rmb_drive", "Rumble Drive", d.rmbDrive);
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "rmb_filter", 1 }, "Rumble Filter", NormalisableRange<float> (40.0f, 800.0f, 1.0f, 0.4f), d.rmbFilter,
+                    AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " Hz"; })));
+    addPct ("rmb_level", "Rumble Level", d.rmbLevel);
+    addPct ("rmb_duck", "Rumble Duck", d.rmbDuck);
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "rmb_swell", 1 }, "Rumble Swell", NormalisableRange<float> (0.0f, 1.0f), d.rmbSwell,
+                    AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
+                    { return String (roundToInt ((0.1f + 0.9f * v) * 100.0f)) + "% beat"; })));
+    addMs ("rmb_offset", "Rumble Offset", 0.0f, 50.0f, 0.6f, d.rmbOffset);
+
+    // --- settings (kept when you change presets)
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "rmb_length", 1 }, "Rumble Length",
+                                                        StringArray { "Note", "Auto", "Free" }, d.rmbLength));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "out_mode", 1 }, "Output Mode",
+                                                        StringArray { "Kick + Rumble", "Kick Only", "Rumble Only" }, d.outMode));
     return layout;
 }
 
@@ -96,6 +117,11 @@ KickProcessor::KickProcessor()
     for (int i = 0; i < kc::numSoundParams; ++i)
     {
         rawParams.push_back (apvts.getRawParameterValue (kc::soundParamIds[i]));
+        jassert (rawParams.back() != nullptr);
+    }
+    for (int i = 0; i < kc::numSettingParams; ++i)
+    {
+        rawParams.push_back (apvts.getRawParameterValue (kc::settingParamIds[i]));
         jassert (rawParams.back() != nullptr);
     }
     refreshUserPresets();
@@ -120,6 +146,8 @@ kc::KickParams KickProcessor::readParams() const
     kc::KickParams p;
     for (int i = 0; i < kc::numSoundParams; ++i)
         kc::applyParam (p, kc::soundParamIds[i], rawParams[(size_t) i]->load());
+    for (int i = 0; i < kc::numSettingParams; ++i)
+        kc::applyParam (p, kc::settingParamIds[i], rawParams[(size_t) (kc::numSoundParams + i)]->load());
     return p;
 }
 
@@ -132,6 +160,14 @@ void KickProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
     engine.setParams (readParams());
     engine.setSample (getSample());
+
+    // the rumble's AUTO cut and SWELL follow the host tempo
+    double bpm = 0.0;
+    if (auto* ph = getPlayHead())
+        if (auto pos = ph->getPosition())
+            if (auto b = pos->getBpm()) bpm = *b;
+    hostTempo.store ((float) bpm);
+    engine.setTempo (bpm > 0.0 ? bpm : 130.0);
 
     auto* out = buffer.getWritePointer (0);
     int pos = 0;
@@ -148,6 +184,10 @@ void KickProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
             lastNote.store (msg.getNoteNumber());
             hitCounter.fetch_add (1);
         }
+        else if (msg.isNoteOff())
+            engine.noteOff (msg.getNoteNumber());
+        else if (msg.isAllNotesOff() || msg.isAllSoundOff())
+            engine.allNotesOff();
     }
     renderTo (numSamples);
 

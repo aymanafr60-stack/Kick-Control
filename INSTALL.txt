@@ -1,4 +1,4 @@
-KICK CONTROL v0.1 — techno / trance kick designer
+KICK CONTROL v0.2 — techno / trance kick + rumble designer
 
 INSTALL (VST3)
 1. Close FL Studio.
@@ -15,7 +15,8 @@ click More info -> Run anyway. Set your audio device under Options, then play yo
 HOW TO PLAY IT
 - Program the kick in the channel rack or the piano roll, as usual. Every note fires one kick.
 - C5 (FL's default channel-rack note) plays the kick at the pitch set by TUNE.
-  Other notes transpose it (C6 = an octave up). Note length doesn't matter in v0.1.
+  Other notes transpose it (C6 = an octave up).
+- Note length only matters for the rumble, in NOTE mode (see RUMBLE PAGE).
 - Velocity doesn't change the level (every hit is the same, like a drum machine).
 
 KICK PAGE
@@ -51,21 +52,52 @@ GLUE + OUT
   COMP fattens the body and keeps the click. CLIP adds loudness and edge.
   OUT bar (bottom right): drag the white line for the volume. Double-click resets it.
 
+RUMBLE PAGE (new in v0.2)
+The rumble is built from your kick, the classic way: kick -> big reverb -> distortion -> low-pass
+-> ducked at every kick. Change the kick and the rumble follows.
+RUMBLE (left)
+  ON/OFF switch.
+  SIZE    how long the reverb tail is (0.4 .. 6 s). Longer = washier, more continuous.
+  DRIVE   distortion on the tail: turns the wash into a growl.
+  FILTER  low-pass: lower = deeper and rounder, higher = grittier (industrial).
+  LEVEL   how loud the rumble is under the kick (70% is about 6 dB under the kick hit).
+DUCK + SCOPE (middle)
+  The scope shows two beats at your project tempo: CH1 = what comes out, CH2 = the rumble alone.
+  DUCK    how far the rumble dips on every kick (100% = silent on the hit, so the kick punches through).
+  SWELL   how long it takes to come back, as a share of the beat. Short = rolling rumble,
+          long (with DUCK at 100%) = reverse-bass style swell into the next kick.
+  OFFSET  delays the rumble after the kick. If the low end sounds hollow or thin, try 5-20 ms.
+  LENGTH  NOTE: the rumble lasts as long as the note in the piano roll (draw long notes, or 1/8s
+                for a choppy rolling rumble). Short channel-rack steps cut it almost at once.
+          AUTO: the rumble is cut just before the next beat, at FL's tempo. Works with the channel rack.
+          FREE: no cut, the reverb decides.
+OUTPUT (right)
+  KICK + RUMBLE / KICK ONLY / RUMBLE ONLY.
+  Two-instance trick (more control in the mixer):
+  1. Load Kick Control twice and give both the same preset.
+  2. Instance 1: KICK ONLY, program it in the channel rack.
+  3. Instance 2: RUMBLE ONLY + NOTE length, draw its notes in the piano roll.
+  4. Route each to its own mixer track. If you tweak the kick on one, do the same on the other
+     (save a preset and load it on both), because the rumble is made from that instance's kick.
+  LENGTH and OUTPUT are not changed when you switch presets.
+
 PRESETS
 - Arrows next to the preset name step through presets. Click the name for the full list.
-- Factory: INIT, 909 TECHNO, DRIVEN TECHNO, TRANCE PUNCH, TRANCE ROUND, PSYTRANCE, FULL-ON PSY.
+- Factory: INIT, 909 TECHNO, DRIVEN TECHNO, TRANCE PUNCH, TRANCE ROUND, PSYTRANCE, FULL-ON PSY,
+  and with rumble: RUMBLE PEAK TIME, HYPNOTIC RUMBLE, HARD TECHNO, INDUSTRIAL, HARD TRANCE REVERSE.
   They are starting points, level-matched so switching doesn't jump in loudness.
   Factory presets keep your loaded sample (set SAMPLE to 0 to hear only the synth).
+- v0.1 presets you saved still load (with the rumble off).
 - Click the name -> "Save current sound...", type a name, press Enter. Your presets (U1, U2...)
   also remember the sample file. They live in C:\Users\<you>\AppData\Roaming\Kick Control\Presets.
 
 THE INTERFACE
 - Click the smiley logo (top left) to switch theme: Phosphor Lab -> Matrix -> Kawaii (same as Squelch).
 - Double-click any knob to reset it. Drag the window's bottom-right corner to resize.
-- The RUMBLE tab is greyed out: the rumble section arrives in v0.2.
+- The footer shows the last note played and the tempo the rumble follows
+  (in the standalone app there's no host tempo, so it uses 130 BPM).
 
-COMING NEXT (v0.2)
-- RUMBLE section: reverb -> distortion -> filter -> ducking, with a Phase/Offset control.
-- RUMBLE LENGTH: Note (follows the note length in the piano roll) or Auto (until the next beat).
-- OUTPUT MODE: Kick + Rumble / Kick only / Rumble only, so you can run two instances on two mixer tracks.
-- Rumble, hard techno, industrial and hard trance (reverse bass) presets.
+NEW IN v0.2
+- RUMBLE page: SIZE, DRIVE, FILTER, LEVEL, DUCK, SWELL, OFFSET, LENGTH (NOTE / AUTO / FREE).
+- OUTPUT mode: KICK + RUMBLE / KICK ONLY / RUMBLE ONLY.
+- 5 rumble presets.

@@ -63,9 +63,19 @@ private:
     Knob lowCut, eqLow, eqMid, eqHigh;
     Knob comp, clip;
 
-    kc::ui::ChoiceGroup clickTypeGroup, driveTypeGroup;
+    // rumble page
+    kc::ui::ToggleSwitch rumbleSwitch;
+    Knob rmbSize, rmbDrive, rmbFilter, rmbLevel;
+    kc::ui::KickScope rumbleScope;
+    Btn lenNote, lenAuto, lenFree;
+    kc::ui::SegmentBox lengthBox;
+    Knob rmbDuck, rmbSwell, rmbOffset;
+    Btn outBoth, outKick, outRumble;
+    kc::ui::SegmentBox outBox;
 
-    std::vector<juce::Component*> kickPage, fxPage;
+    kc::ui::ChoiceGroup clickTypeGroup, driveTypeGroup, lengthGroup, outGroup;
+
+    std::vector<juce::Component*> kickPage, fxPage, rumblePage;
     int page = 0;
     int lastPresetShown = -1, lastHits = 0;
     juce::String lastSampleShown;

@@ -14,6 +14,10 @@ namespace layout
     const R drivePanel  { 18.0f, 98.0f, 342.0f, 440.0f };
     const R eqPanel     { 376.0f, 98.0f, 284.0f, 440.0f };
     const R outPanel    { 676.0f, 98.0f, 306.0f, 440.0f };
+    // rumble page
+    const R genPanel    { 18.0f, 98.0f, 232.0f, 440.0f };
+    const R duckPanel   { 266.0f, 98.0f, 458.0f, 440.0f };
+    const R routePanel  { 740.0f, 98.0f, 242.0f, 440.0f };
 
     const juce::Point<float> logoCentre { 43.0f, 37.0f };
     constexpr float logoRadius = 25.0f;
@@ -23,7 +27,7 @@ namespace layout
 }
 
 static const juce::String sep = juce::String::fromUTF8 (" \xc2\xb7 ");
-static const char* const version = "V0.1";
+static const char* const version = "V0.2";
 
 static juce::String flNoteName (int midi)
 {
@@ -53,22 +57,35 @@ KickView::KickView (KickProcessor& p, Skin& s)
       drive (s, param ("drive"), "DRIVE"), driveTone (s, param ("drive_tone"), "TONE"), driveMix (s, param ("drive_mix"), "MIX"),
       lowCut (s, param ("low_cut"), "LOW CUT"), eqLow (s, param ("eq_low"), "LOW"), eqMid (s, param ("eq_mid"), "MID"), eqHigh (s, param ("eq_high"), "HIGH"),
       comp (s, param ("comp"), "COMP"), clip (s, param ("clip"), "CLIP"),
+      rumbleSwitch (s, param ("rmb_on")),
+      rmbSize (s, param ("rmb_size"), "SIZE"), rmbDrive (s, param ("rmb_drive"), "DRIVE"),
+      rmbFilter (s, param ("rmb_filter"), "FILTER"), rmbLevel (s, param ("rmb_level"), "LEVEL"),
+      rumbleScope (s, p, true),
+      lenNote (s, "NOTE"), lenAuto (s, "AUTO"), lenFree (s, "FREE"),
+      lengthBox (s, { &lenNote, &lenAuto, &lenFree }, 1, 8, 8),
+      rmbDuck (s, param ("rmb_duck"), "DUCK"), rmbSwell (s, param ("rmb_swell"), "SWELL"), rmbOffset (s, param ("rmb_offset"), "OFFSET"),
+      outBoth (s, "KICK + RUMBLE"), outKick (s, "KICK ONLY"), outRumble (s, "RUMBLE ONLY"),
+      outBox (s, { &outBoth, &outKick, &outRumble }, 1, 8, 10),
       clickTypeGroup (param ("click_type"), { &noise, &snap }),
-      driveTypeGroup (param ("drive_type"), { &soft, &hard, &tube, &fold, &crush })
+      driveTypeGroup (param ("drive_type"), { &soft, &hard, &tube, &fold, &crush }),
+      lengthGroup (param ("rmb_length"), { &lenNote, &lenAuto, &lenFree }),
+      outGroup (param ("out_mode"), { &outBoth, &outKick, &outRumble })
 {
     kickPage = { &tune, &punch, &pitchAmt, &pitchTime, &hold, &decay, &scope, &clickTypeBox, &clickLvl, &clickTone, &clickLen,
                  &loadBtn, &clearBtn, &slot, &synthLvl, &smpLvl, &smpPitch, &smpStart };
     fxPage   = { &driveSwitch, &driveTypeBox, &drive, &driveTone, &driveMix, &lowCut, &eqLow, &eqMid, &eqHigh, &comp, &clip };
 
-    for (auto* c : kickPage) addChildComponent (c);
-    for (auto* c : fxPage)   addChildComponent (c);
+    rumblePage = { &rumbleSwitch, &rmbSize, &rmbDrive, &rmbFilter, &rmbLevel, &rumbleScope, &lengthBox,
+                   &rmbDuck, &rmbSwell, &rmbOffset, &outBox };
+
+    for (auto* c : kickPage)   addChildComponent (c);
+    for (auto* c : fxPage)     addChildComponent (c);
+    for (auto* c : rumblePage) addChildComponent (c);
     for (auto* c : std::initializer_list<juce::Component*> { &tabKick, &tabFx, &tabRumble, &presetBar, &meter }) addAndMakeVisible (c);
 
     tabKick.onClick   = [this] { setPage (0); };
     tabFx.onClick     = [this] { setPage (1); };
-    tabRumble.setAlpha (0.45f);
-    tabRumble.onClick = [this] { showToast ("RUMBLE ARRIVES IN V0.2"); };
-    tabRumble.setTooltip ("Rumble section: coming in v0.2");
+    tabRumble.onClick = [this] { setPage (2); };
 
     presetBar.getIndex = [this] { return proc.getPresetIndex(); };
     presetBar.getCount = [this] { return proc.getNumPresetsTotal(); };
@@ -115,6 +132,20 @@ KickView::KickView (KickProcessor& p, Skin& s)
     eqHigh.setTooltip ("High shelf at 5 kHz: more or less click and air");
     comp.setTooltip ("Compressor: fattens the body, keeps the click");
     clip.setTooltip ("Soft clipper: louder and edgier");
+    rumbleSwitch.setTooltip ("Rumble on/off");
+    rmbSize.setTooltip ("Size of the reverb the rumble is made from: longer = a longer, washier tail");
+    rmbDrive.setTooltip ("Distortion on the rumble: turns the wash into a growl");
+    rmbFilter.setTooltip ("Low-pass on the rumble: lower = deeper and rounder, higher = grittier");
+    rmbLevel.setTooltip ("How loud the rumble is under the kick");
+    rmbDuck.setTooltip ("How far the rumble dips at every kick (100% = silent on the hit)");
+    rmbSwell.setTooltip ("How long the rumble takes to come back after each kick, as a share of the beat. Long = reverse-bass swell");
+    rmbOffset.setTooltip ("Delays the rumble after the kick. Use it if the low end sounds hollow or thin (phase clash)");
+    lenNote.setTooltip ("The rumble lasts as long as the note you draw in the piano roll (short channel-rack steps cut it almost at once)");
+    lenAuto.setTooltip ("The rumble is cut just before the next beat, at the project tempo. Works with the channel rack");
+    lenFree.setTooltip ("No cut: the reverb decides how long the rumble lasts");
+    outBoth.setTooltip ("Kick and rumble from this instance");
+    outKick.setTooltip ("Only the kick (the rumble is muted)");
+    outRumble.setTooltip ("Only the rumble (the kick still drives it, you just don't hear it)");
 
     setSize (canvasW, canvasH);
     setPage (proc.getPage());
@@ -133,12 +164,14 @@ float KickView::value (const char* id) const { return proc.apvts.getRawParameter
 // ------------------------------------------------------------------ behaviour
 void KickView::setPage (int newPage)
 {
-    page = juce::jlimit (0, 1, newPage);
+    page = juce::jlimit (0, 2, newPage);
     proc.setPage (page);
     tabKick.setToggleState (page == 0, juce::dontSendNotification);
     tabFx.setToggleState (page == 1, juce::dontSendNotification);
-    for (auto* c : kickPage) c->setVisible (page == 0);
-    for (auto* c : fxPage)   c->setVisible (page == 1);
+    tabRumble.setToggleState (page == 2, juce::dontSendNotification);
+    for (auto* c : kickPage)   c->setVisible (page == 0);
+    for (auto* c : fxPage)     c->setVisible (page == 1);
+    for (auto* c : rumblePage) c->setVisible (page == 2);
     background = {};
     repaint();
 }
@@ -181,6 +214,7 @@ void KickView::tick()
     meterLevel = std::max (proc.outputPeak.exchange (0.0f), meterLevel * 0.86f);
     meter.setLevel (meterLevel);
     if (page == 0) scope.tick();
+    if (page == 2) rumbleScope.tick();
 
     const int idx = proc.getPresetIndex();
     if (idx != lastPresetShown) { lastPresetShown = idx; presetBar.repaint(); }
@@ -255,6 +289,21 @@ void KickView::resized()
     // glue + out
     placeKnob (comp, 760, 230, 76);
     placeKnob (clip, 898, 230, 76);
+
+    // rumble page: generator
+    rumbleSwitch.setBounds (36, 118, 90, 34);
+    placeKnob (rmbSize, 84, 232, 46);
+    placeKnob (rmbDrive, 186, 232, 46);
+    placeKnob (rmbFilter, 84, 380, 46);
+    placeKnob (rmbLevel, 186, 380, 46);
+    // scope + duck + length
+    rumbleScope.setBounds (284, 120, 422, 176);
+    lengthBox.setBounds (292, 340, 110, 122);
+    placeKnob (rmbDuck, 466, 382, 46);
+    placeKnob (rmbSwell, 562, 382, 46);
+    placeKnob (rmbOffset, 658, 382, 46);
+    // output
+    outBox.setBounds (758, 142, 208, 128);
 
     background = {};
 }
@@ -367,6 +416,20 @@ void KickView::paintStatic (juce::Graphics& g)
         body ("The scope redraws the kick as you turn any knob, effects included. "
               "Play a note to see the beam.", { 292, 470, 330, 50 }, 3);
     }
+    else if (page == 2)
+    {
+        drawSection (g, layout::genPanel, "RUMBLE", "FROM THE KICK", skin);
+        drawSection (g, layout::duckPanel, "DUCK + SCOPE", "CH1 OUT" + sep + "CH2 RUMBLE", skin);
+        drawSection (g, layout::routePanel, "OUTPUT", "MODE", skin);
+        caption ("LENGTH", 292.0f, 318.0f, 110.0f);
+        body ("The rumble is made from the kick: change the kick and the rumble follows.",
+              { 36, 470, 200, 50 }, 3);
+        body ("DUCK dips the rumble on each kick, SWELL brings it back. "
+              "Long SWELL + full DUCK = reverse-bass swell.", { 420, 470, 290, 50 }, 3);
+        body ("Two-instance trick: load Kick Control twice with the same preset. "
+              "One on KICK ONLY (channel rack), one on RUMBLE ONLY + NOTE "
+              "(piano roll), each on its own mixer track.", { 758, 290, 208, 140 }, 9);
+    }
     else
     {
         drawSection (g, layout::drivePanel, "DRIVE", "4X OVERSAMPLED", skin);
@@ -420,6 +483,15 @@ void KickView::paintStickers (juce::Graphics& g)
         st (S::acidPill, 875.0f, 505.0f, -4.0f, 0.9f);
         st (S::cherries, 952.0f, 522.0f, -10.0f, 0.75f);
     }
+    else if (page == 2)
+    {
+        st (S::bolt, 230.0f, 140.0f, 18.0f, 0.75f);
+        st (S::melting, 360.0f, 500.0f, -6.0f, 0.85f);
+        st (S::heart, 905.0f, 470.0f, 10.0f, 0.85f);
+        st (S::badge303, 790.0f, 505.0f, 8.0f, 0.8f);
+        st (S::cherries, 955.0f, 520.0f, -10.0f, 0.75f);
+        st (S::mascot, 246.0f, 540.0f, -12.0f, 0.75f);
+    }
     else
     {
         st (S::yellowSmiley, 300.0f, 480.0f, -8.0f, 0.8f);
@@ -448,6 +520,9 @@ void KickView::paintStatus (juce::Graphics& g)
     if (toast.isNotEmpty())  status = toast;
     else if (note < 0)       status = "ONE-SHOT" + sep + "PLAY C5 FOR THE TUNED PITCH";
     else                     status = "LAST HIT " + flNoteName (note) + (note == 60 ? sep + "AS TUNED" : sep + "TRANSPOSED " + juce::String (note - 60 > 0 ? "+" : "") + juce::String (note - 60));
+    const float bpm = proc.hostTempo.load();
+    if (toast.isEmpty())
+        status += sep + (bpm > 0.0f ? juce::String (juce::roundToInt (bpm)) + " BPM" : juce::String ("NO HOST TEMPO (130)"));
     g.setColour (t.footText.withMultipliedAlpha (toast.isNotEmpty() ? 1.0f : 0.7f));
     g.setFont (skin.mono (10.5f, false, 0.12f));
     g.drawFittedText (status, juce::Rectangle<float> (76.0f, cy - 8.0f, 470.0f, 16.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.7f);

@@ -2,9 +2,11 @@
 
 A VST3 kick designer for techno and trance, built to match [Squelch](https://github.com/aymanafr60-stack/Juice-Acid) (same themes, knobs and fonts).
 
-**v0.1**: synth kick (sine with pitch drop), click layer (noise or snap), optional sample layer, transient punch, 4x oversampled drive (soft / hard / tube / fold / crush), EQ, compressor, clipper, live scope, and 7 starter presets (909 techno, driven techno, trance, psytrance).
+**Kick**: synth kick (sine with pitch drop), click layer (noise or snap), optional sample layer, transient punch, 4x oversampled drive (soft / hard / tube / fold / crush), EQ, compressor, clipper, live scope.
 
-**Next (v0.2)**: rumble section, note-length or tempo-based rumble cut, kick-only / rumble-only output modes, rumble presets.
+**Rumble (v0.2)**: built from the kick (reverb, drive, 24 dB low-pass, ducking with swell, offset), cut by note length, by the next beat, or free; kick-only / rumble-only output for a two-instance setup.
+
+**Presets**: 12 level-matched starting points: 909 techno, driven techno, trance, psytrance, rumble peak time, hypnotic rumble, hard techno, industrial, hard trance reverse.
 
 ## Download
 Every push to `main` builds the Windows plugin automatically. Open the **Actions** tab, click the latest green run and download **KickControl-Windows** at the bottom. Install steps are in `INSTALL.txt`.

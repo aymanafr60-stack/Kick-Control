@@ -55,7 +55,7 @@ public:
     // --- interface state
     int  getTheme() const;   // 0 = phosphor lab, 1 = matrix, 2 = kawaii
     void setTheme (int theme);
-    int  getPage() const;    // 0 = kick, 1 = fx
+    int  getPage() const;    // 0 = kick, 1 = fx, 2 = rumble
     void setPage (int page);
 
     kc::KickParams readParams() const;  // the current knob settings, for the scope
@@ -65,6 +65,7 @@ public:
     std::atomic<int>   hitCounter { 0 };
     std::atomic<int>   playheadSamples { -1 };  // samples since the current hit started (-1 = silent)
     std::atomic<double> currentSampleRate { 44100.0 };
+    std::atomic<float> hostTempo { 0.0f };          // 0 = no tempo from the host (standalone)
 
     juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
@@ -77,7 +78,7 @@ private:
     kc::KickEngine engine;
     kc::SamplePtr sample;                        // swapped atomically
     std::vector<kc::SamplePtr> retiredSamples;   // old samples are freed here, never on the audio thread
-    std::vector<std::atomic<float>*> rawParams;  // in the order of kc::soundParamIds
+    std::vector<std::atomic<float>*> rawParams;  // kc::soundParamIds, then kc::settingParamIds
     juce::Array<juce::File> userPresetFiles;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KickProcessor)

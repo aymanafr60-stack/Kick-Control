@@ -84,24 +84,38 @@ int main (int argc, char** argv)
 
         // pitch of the body alone (no click, no fx)
         auto body = p; body.clickLevel = 0; body.driveOn = false; body.comp = 0; body.clip = 0; body.punch = 0;
-        body.lowCut = 20; body.eqLow = body.eqMid = body.eqHigh = 0;
+        body.lowCut = 20; body.eqLow = body.eqMid = body.eqHigh = 0; body.rmbOn = false;
         const auto b = renderHit (body, sr, sr);
         std::printf ("%-15s %7.2f %7.1f %6dms %8.0f %7.0f %7.0f %7.0f %7.0f%s\n", pr.name, peak, rmsDb, last * 1000 / sr,
                      pitchAt (b, sr, 0.0f, 3.0f), pitchAt (b, sr, 10.0f, 10.0f), pitchAt (b, sr, 30.0f, 25.0f),
                      pitchAt (b, sr, 80.0f, 60.0f), pitchAt (b, sr, 200.0f, 100.0f), nan ? "  NaN!" : "");
         if (nan) ok = false;
         // level matching: volume that would put rms120 at the target (gain is volume squared)
-        std::printf ("%17s suggested volume for -11 dB: %.3f\n", "", pr.values[kc::numSoundParams - 1] * std::pow (10.0f, (-11.0f - rmsDb) / 40.0f));
+        std::printf ("%17s suggested volume for -11 dB: %.3f\n", "", pr.values[25] /* volume */ * std::pow (10.0f, (-11.0f - rmsDb) / 40.0f));
 
         // a bar of four hits at a genre tempo, for listening
-        const float bpm = i >= 5 ? 145.0f : (i >= 3 ? 138.0f : 132.0f);
+        static const float tempos[] = { 132, 132, 132, 138, 138, 145, 145, 135, 130, 150, 145, 150 };
+        const float bpm = i < 12 ? tempos[i] : 135.0f;
         const int beat = (int) (sr * 60.0f / bpm);
-        kc::KickEngine e; e.prepare (sr); e.setParams (p);
-        std::vector<float> bar ((size_t) beat * 4 + sr / 2);
+        kc::KickEngine e; e.prepare (sr); e.setParams (p); e.setTempo (bpm);
+        std::vector<float> bar ((size_t) beat * 8 + sr / 2);
         for (size_t k = 0; k < bar.size(); ++k)
         {
-            if (k % (size_t) beat == 0 && k < (size_t) beat * 4) e.noteOn (60);
+            if (k % (size_t) beat == 0 && k < (size_t) beat * 8) e.noteOn (60);
+            if (k % (size_t) beat == (size_t) beat - 10) e.noteOff (60);
             bar[k] = e.processSample();
+        }
+        if (p.rmbOn)
+        {
+            // rumble checks on the 3rd beat: dip right after the hit, back up mid-beat, silent just before the next hit
+            auto rmsAt = [&] (float fracFrom, float fracTo)
+            {
+                double acc = 0; int cnt = 0;
+                for (int k = beat * 2 + (int) (fracFrom * beat); k < beat * 2 + (int) (fracTo * beat); ++k) { acc += (double) bar[(size_t) k] * bar[(size_t) k]; ++cnt; }
+                return 10.0f * std::log10 ((float) (acc / std::max (1, cnt)) + 1e-12f);
+            };
+            std::printf ("%17s rumble rms: 30-45%% of beat %.1f dB, 60-80%% %.1f dB, last 5 ms %.1f dB, bar peak %.2f\n", "",
+                         rmsAt (0.30f, 0.45f), rmsAt (0.60f, 0.80f), rmsAt (1.0f - 0.005f * sr / beat, 1.0f), *std::max_element (bar.begin(), bar.end()));
         }
         std::string name = pr.name;
         for (auto& c : name) if (c == ' ' || c == '-') c = '_';
@@ -143,6 +157,36 @@ int main (int argc, char** argv)
         auto p = kc::presetToParams (kc::factoryPresets[0]); p.clickLevel = 0; p.punch = 0;
         const auto a = renderHit (p, sr, sr, 60), b = renderHit (p, sr, sr, 72);
         std::printf ("transpose: C5 %.1f Hz, C6 %.1f Hz (expect x2)\n", pitchAt (a, sr, 150, 100), pitchAt (b, sr, 150, 100));
+    }
+
+    // ---- rumble modes on RUMBLE PEAK TIME at 135 bpm
+    {
+        auto base = kc::presetToParams (kc::factoryPresets[7]);
+        const float bpm = 135.0f; const int beat = (int) (sr * 60.0f / bpm);
+        auto run = [&] (int lengthMode, int outMode, int noteLen, const char* file)
+        {
+            auto p = base; p.rmbLength = lengthMode; p.outMode = outMode;
+            kc::KickEngine e; e.prepare (sr); e.setParams (p); e.setTempo (bpm);
+            std::vector<float> o ((size_t) beat * 4);
+            for (size_t k = 0; k < o.size(); ++k)
+            {
+                if (k % (size_t) beat == 0) e.noteOn (60);
+                if (k % (size_t) beat == (size_t) noteLen) e.noteOff (60);
+                o[k] = e.processSample();
+            }
+            writeWav (dir + "/" + file, o, sr);
+            // energy in the second half of beat 2
+            double acc = 0; for (int k = beat + beat / 2; k < beat * 2 - 200; ++k) acc += (double) o[(size_t) k] * o[(size_t) k];
+            return 10.0f * std::log10 ((float) (acc / (beat / 2 - 200)) + 1e-12f);
+        };
+        std::printf ("\nrumble second half of the beat:\n");
+        std::printf ("  AUTO, kick+rumble       %.1f dB\n", run (1, 0, beat - 10, "mode_auto.wav"));
+        std::printf ("  NOTE, 1/4 notes         %.1f dB\n", run (0, 0, beat - 10, "mode_note_long.wav"));
+        std::printf ("  NOTE, 1/8 notes         %.1f dB  (should be silent: note ended)\n", run (0, 0, beat / 2 - 2000, "mode_note_short.wav"));
+        std::printf ("  NOTE, channel-rack step %.1f dB  (should be silent)\n", run (0, 0, 200, "mode_note_step.wav"));
+        std::printf ("  FREE                    %.1f dB\n", run (2, 0, 200, "mode_free.wav"));
+        std::printf ("  KICK ONLY               %.1f dB  (no rumble: should be very low)\n", run (1, 1, beat - 10, "mode_kick_only.wav"));
+        std::printf ("  RUMBLE ONLY             %.1f dB\n", run (1, 2, beat - 10, "mode_rumble_only.wav"));
     }
 
     std::printf ("\n%s\n", ok ? "ALL OK" : "PROBLEMS FOUND");

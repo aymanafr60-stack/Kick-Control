@@ -60,10 +60,32 @@ int main (int argc, char** argv)
         proc.clearSample();
     }
 
-    proc.loadPreset (1);
+    // ---- rumble through the real processor: note on, held, note off in NOTE mode
+    {
+        proc.loadPreset (7);
+        if (auto* lenP = proc.apvts.getParameter ("rmb_length")) lenP->setValueNotifyingHost (lenP->convertTo0to1 (0.0f));
+        juce::AudioBuffer<float> buf (2, 480);
+        juce::MidiBuffer midi;
+        auto blockRms = [&] { return buf.getRMSLevel (0, 0, 480); };
+        midi.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
+        float heldRms = 0.0f;
+        for (int b = 0; b < 40; ++b) { proc.processBlock (buf, midi); midi.clear(); if (b >= 30) heldRms = std::max (heldRms, blockRms()); }
+        midi.addEvent (juce::MidiMessage::noteOff (1, 60), 0);
+        float afterRms = 0.0f;
+        for (int b = 0; b < 6; ++b) { proc.processBlock (buf, midi); midi.clear(); if (b >= 2) afterRms = std::max (afterRms, blockRms()); }
+        std::printf ("rumble NOTE mode: while held %.1f dB, after note-off %.1f dB\n",
+                     juce::Decibels::gainToDecibels (heldRms), juce::Decibels::gainToDecibels (afterRms));
+        if (auto* lenP = proc.apvts.getParameter ("rmb_length")) lenP->setValueNotifyingHost (lenP->convertTo0to1 (1.0f));
+        proc.loadPreset (0);
+        std::printf ("after INIT preset, length mode still NOTE->AUTO as set by hand (settings are not in presets): %s\n",
+                     proc.apvts.getRawParameterValue ("rmb_length")->load() > 0.5f ? "ok" : "NO");
+    }
+
+    proc.loadPreset (7);
     const char* themes[] = { "phosphor", "matrix", "kawaii" };
+    const char* pages[] = { "_kick.png", "_fx.png", "_rumble.png" };
     for (int theme = 0; theme < 3; ++theme)
-        for (int page = 0; page < 2; ++page)
+        for (int page = 0; page < 3; ++page)
         {
             proc.setTheme (theme);
             proc.setPage (page);
@@ -74,7 +96,7 @@ int main (int argc, char** argv)
                 if (auto* kv = dynamic_cast<KickView*> (view)) kv->tick();
             auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
             juce::PNGImageFormat png;
-            auto f = dir.getChildFile (juce::String (themes[theme]) + (page == 0 ? "_kick.png" : "_fx.png"));
+            auto f = dir.getChildFile (juce::String (themes[theme]) + pages[page]);
             f.deleteFile();
             juce::FileOutputStream os (f);
             png.writeImageToStream (img, os);

@@ -8,22 +8,26 @@ namespace kc::ui
 {
 
 // ============================================================ kick scope
-// Renders the current kick offline (same engine as the plugin, at a low sample rate) whenever a
-// knob or the sample changes, and draws it like Squelch's filter screen:
-//   CH1 = the kick waveform as it leaves the plugin (drive, EQ, comp, clip and volume included)
-//   CH2 = the body's pitch drop, from the start pitch down to TUNE
+// Renders the current sound offline (same engine as the plugin, at a low sample rate) whenever a
+// knob, the sample or the tempo changes, and draws it like Squelch's filter screen.
+// KICK page:   CH1 = one kick as it leaves the plugin (no rumble), CH2 = the body's pitch drop
+// RUMBLE page: CH1 = two beats of the output (kick + rumble, as the OUTPUT mode says),
+//              CH2 = the rumble on its own
 // A beam sweeps across while a hit is playing.
 class KickScope : public juce::Component
 {
 public:
-    KickScope (const Skin& s, KickProcessor& p) : skin (s), proc (p) {}
+    KickScope (const Skin& s, KickProcessor& p, bool rumbleView = false) : skin (s), proc (p), rumble (rumbleView) {}
 
     // ~30x per second from the editor
     void tick()
     {
-        std::array<float, numSoundParams> now {};
+        std::array<float, numSoundParams + numSettingParams + 1> now {};
         for (int i = 0; i < numSoundParams; ++i)
             if (auto* v = proc.apvts.getRawParameterValue (soundParamIds[i])) now[(size_t) i] = v->load();
+        for (int i = 0; i < numSettingParams; ++i)
+            if (auto* v = proc.apvts.getRawParameterValue (settingParamIds[i])) now[(size_t) (numSoundParams + i)] = v->load();
+        now.back() = std::round (proc.hostTempo.load() * 10.0f) / 10.0f;
         const auto smp = proc.getSample();
         if (now != shown || smp.get() != shownSample || cols.empty())
         {
@@ -81,8 +85,31 @@ public:
 
         const float mid = H * 0.56f, amp = H * 0.40f;
 
+        // RUMBLE view: beat lines, and CH2 = the rumble alone, drawn faint underneath
+        if (rumble)
+        {
+            g.setColour (t.phos2.withAlpha (0.35f));
+            g.fillRect (W * 0.5f - 0.5f, 0.0f, 1.0f, H);
+            if (! rumbleCols.empty())
+            {
+                juce::Path rb;
+                const float n = (float) rumbleCols.size();
+                for (size_t i = 0; i < rumbleCols.size(); ++i)
+                {
+                    const float x = W * (float) i / (n - 1.0f), y = mid - juce::jlimit (-1.0f, 1.0f, rumbleCols[i].second) * amp;
+                    if (i == 0) rb.startNewSubPath (x, y); else rb.lineTo (x, y);
+                }
+                for (size_t i = rumbleCols.size(); i-- > 0;)
+                    rb.lineTo (W * (float) i / (n - 1.0f), mid - juce::jlimit (-1.0f, 1.0f, rumbleCols[i].first) * amp);
+                rb.closeSubPath();
+                g.setColour (t.phos2.withAlpha (0.18f));
+                g.fillPath (rb);
+                glowStroke (g, rb, t.phos2.withAlpha (0.6f), 0.9f, 0.5f);
+            }
+        }
+
         // CH2: pitch drop on a log scale (20 Hz at the bottom .. 2 kHz at the top)
-        if (! pitch.empty())
+        if (! rumble && ! pitch.empty())
         {
             juce::Path p;
             for (size_t i = 0; i < pitch.size(); ++i)
@@ -136,12 +163,21 @@ public:
             g.setColour (c.withAlpha (0.85f));
             g.drawText (s, juce::Rectangle<float> (j == juce::Justification::centredRight ? x - 160.0f : x, y - 10.0f, 160.0f, 14.0f), j, false);
         };
-        lab ("CH1 KICK", 8.0f, 14.0f, juce::Justification::centredLeft, t.phos);
-        lab ("CH2 PITCH", 8.0f, 28.0f, juce::Justification::centredLeft, t.phos2);
-        lab (tuneText, W - 8.0f, 14.0f, juce::Justification::centredRight, t.phos);
+        lab (rumble ? "CH1 OUT" : "CH1 KICK", 8.0f, 14.0f, juce::Justification::centredLeft, t.phos);
+        lab (rumble ? "CH2 RUMBLE" : "CH2 PITCH", 8.0f, 28.0f, juce::Justification::centredLeft, t.phos2);
+        lab (rumble ? tempoText : tuneText, W - 8.0f, 14.0f, juce::Justification::centredRight, t.phos);
         lab (peakText, W - 8.0f, 28.0f, juce::Justification::centredRight, peakDb > -0.5f ? t.ghostA : t.phos);
-        lab ("0 ms", 8.0f, H - 8.0f, juce::Justification::centredLeft, t.phos);
-        lab (juce::String (juce::roundToInt (windowMs)) + " ms", W - 8.0f, H - 8.0f, juce::Justification::centredRight, t.phos);
+        if (rumble)
+        {
+            lab ("BEAT 1", 8.0f, H - 8.0f, juce::Justification::centredLeft, t.phos);
+            lab ("BEAT 2", W * 0.5f + 6.0f, H - 8.0f, juce::Justification::centredLeft, t.phos);
+            lab (lengthText, W - 8.0f, H - 8.0f, juce::Justification::centredRight, t.phos);
+        }
+        else
+        {
+            lab ("0 ms", 8.0f, H - 8.0f, juce::Justification::centredLeft, t.phos);
+            lab (juce::String (juce::roundToInt (windowMs)) + " ms", W - 8.0f, H - 8.0f, juce::Justification::centredRight, t.phos);
+        }
 
         // glass + scanlines
         g.setColour (t.glare);
@@ -158,60 +194,102 @@ public:
     }
 
 private:
+    // min/max per screen column of one render
+    static std::vector<std::pair<float, float>> columns (const std::vector<float>& x, int numCols, float& peak)
+    {
+        std::vector<std::pair<float, float>> c ((size_t) numCols, { 0.0f, 0.0f });
+        const int len = (int) x.size();
+        for (int i = 0; i < len; ++i)
+        {
+            auto& col = c[(size_t) std::min (numCols - 1, (int) ((juce::int64) i * numCols / std::max (1, len)))];
+            col.first = std::min (col.first, x[(size_t) i]);
+            col.second = std::max (col.second, x[(size_t) i]);
+            peak = std::max (peak, std::abs (x[(size_t) i]));
+        }
+        return c;
+    }
+
     void render (const SamplePtr& smp)
     {
         KickParams p;
         for (int i = 0; i < numSoundParams; ++i) applyParam (p, soundParamIds[i], shown[(size_t) i]);
-
-        // show the whole kick: hold + decay (+ a little), 100 ms .. 2.1 s
-        windowMs = juce::jlimit (100.0f, 2100.0f, p.hold + p.decay * 0.9f + 20.0f);
-        if (smp != nullptr && p.sampleLevel > 0.0f)
-            windowMs = juce::jlimit (100.0f, 2100.0f, std::max (windowMs, std::min (p.hold + p.decay, (float) (smp->data.size() / smp->sampleRate * 1000.0))));
+        for (int i = 0; i < numSettingParams; ++i) applyParam (p, settingParamIds[i], shown[(size_t) (numSoundParams + i)]);
 
         const int sr = 22050;
-        const int len = (int) (windowMs * 0.001f * (float) sr);
-        KickEngine e;
-        e.prepare (sr);
-        e.setParams (p);
-        e.setSample (smp);
-        e.noteOn (60);
-        for (int i = 0; i < KickEngine::latency; ++i) e.processSample();
-
         const int numCols = std::max (60, getWidth() - 24);
-        cols.assign ((size_t) numCols, { 0.0f, 0.0f });
+        const float hostBpm = shown.back();
+        const float bpm = hostBpm > 0.0f ? hostBpm : 130.0f;
         float peak = 0.0f;
-        for (int i = 0; i < len; ++i)
+
+        // runs the engine: hits at the given times (samples), note-offs after noteLen samples
+        auto run = [&] (const KickParams& q, int len, const std::vector<int>& hitsAt, int noteLen)
         {
-            const float v = e.processSample();
-            auto& c = cols[(size_t) std::min (numCols - 1, i * numCols / std::max (1, len))];
-            c.first = std::min (c.first, v);
-            c.second = std::max (c.second, v);
-            peak = std::max (peak, std::abs (v));
+            KickEngine e;
+            e.prepare (sr);
+            e.setParams (q);
+            e.setSample (smp);
+            e.setTempo (bpm);
+            std::vector<float> out ((size_t) len);
+            for (int i = -KickEngine::latency; i < len; ++i)
+            {
+                for (int h : hitsAt) { if (i + KickEngine::latency == h) e.noteOn (60); if (i + KickEngine::latency == h + noteLen) e.noteOff (60); }
+                const float v = e.processSample();
+                if (i >= 0) out[(size_t) i] = v;
+            }
+            return out;
+        };
+
+        if (! rumble)
+        {
+            // one kick, no rumble: hold + decay (+ a little), 100 ms .. 2.1 s
+            p.rmbOn = false; p.outMode = 0;
+            windowMs = juce::jlimit (100.0f, 2100.0f, p.hold + p.decay * 0.9f + 20.0f);
+            if (smp != nullptr && p.sampleLevel > 0.0f)
+                windowMs = juce::jlimit (100.0f, 2100.0f, std::max (windowMs, std::min (p.hold + p.decay, (float) (smp->data.size() / smp->sampleRate * 1000.0))));
+            const int len = (int) (windowMs * 0.001f * (float) sr);
+            cols = columns (run (p, len, { 0 }, len + 10), numCols, peak);
+            rumbleCols.clear();
+
+            pitch.resize ((size_t) numCols);
+            const float endHz = midiToHz (p.tune);
+            for (int i = 0; i < numCols; ++i)
+            {
+                const float ms = windowMs * (float) i / (float) (numCols - 1);
+                pitch[(size_t) i] = p.synthLevel > 0.0f ? endHz * std::pow (2.0f, p.pitchAmt * std::exp (-ms / std::max (0.5f, p.pitchTime)) / 12.0f) : 0.0f;
+            }
+            static const char* names[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+            const int note = juce::roundToInt (p.tune);
+            tuneText = "TUNE " + juce::String (names[note % 12]) + juce::String (note / 12) + " " + juce::String (endHz, 1) + " HZ";
+        }
+        else
+        {
+            // two beats at the project tempo; in NOTE mode the notes are drawn as 1/8 notes
+            const int beat = (int) ((float) sr * 60.0f / bpm);
+            windowMs = 2.0f * 60000.0f / bpm;
+            const int noteLen = p.rmbLength == 0 ? beat / 2 : beat - 10;
+            cols = columns (run (p, beat * 2, { 0, beat }, noteLen), numCols, peak);
+            auto onlyRumble = p; onlyRumble.outMode = 2;
+            float rPeak = 0.0f;
+            rumbleCols = p.rmbOn ? columns (run (onlyRumble, beat * 2, { 0, beat }, noteLen), numCols, rPeak) : std::vector<std::pair<float, float>> {};
+            pitch.clear();
+            tempoText = juce::String (juce::roundToInt (bpm)) + (hostBpm > 0.0f ? " BPM (HOST)" : " BPM (NO HOST)");
+            static const char* lengths[] = { "NOTE: SHOWN AS 1/8 NOTES", "AUTO: CUT AT EACH BEAT", "FREE: REVERB DECIDES" };
+            lengthText = p.rmbOn ? juce::String (lengths[juce::jlimit (0, 2, p.rmbLength)]) : juce::String ("RUMBLE IS OFF");
         }
 
-        pitch.resize ((size_t) numCols);
-        const float endHz = midiToHz (p.tune);
-        for (int i = 0; i < numCols; ++i)
-        {
-            const float ms = windowMs * (float) i / (float) (numCols - 1);
-            pitch[(size_t) i] = p.synthLevel > 0.0f ? endHz * std::pow (2.0f, p.pitchAmt * std::exp (-ms / std::max (0.5f, p.pitchTime)) / 12.0f) : 0.0f;
-        }
-
-        static const char* names[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-        const int note = juce::roundToInt (p.tune);
-        tuneText = "TUNE " + juce::String (names[note % 12]) + juce::String (note / 12) + " " + juce::String (endHz, 1) + " HZ";
         peakDb = juce::Decibels::gainToDecibels (peak, -60.0f);
         peakText = "PEAK " + (peakDb <= -59.9f ? juce::String ("-INF") : juce::String (peakDb, 1) + " DB");
     }
 
     const Skin& skin;
     KickProcessor& proc;
-    std::array<float, numSoundParams> shown {};
+    bool rumble = false;
+    std::array<float, numSoundParams + numSettingParams + 1> shown {};
     const SampleData* shownSample = nullptr;
-    std::vector<std::pair<float, float>> cols;
+    std::vector<std::pair<float, float>> cols, rumbleCols;
     std::vector<float> pitch;
     float windowMs = 400.0f, peakDb = -60.0f;
-    juce::String tuneText, peakText;
+    juce::String tuneText, tempoText, lengthText, peakText;
     int lastPlayhead = -1;
 };
 
