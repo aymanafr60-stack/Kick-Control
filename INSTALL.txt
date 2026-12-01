@@ -1,0 +1,71 @@
+KICK CONTROL v0.1 — techno / trance kick designer
+
+INSTALL (VST3)
+1. Close FL Studio.
+2. Copy the whole "Kick Control.vst3" folder into:
+   C:\Program Files\Common Files\VST3
+   (replace the old one if it's there)
+3. Open FL Studio -> Options -> Manage plugins -> Find more plugins (or "Start scan").
+4. Kick Control appears under Generators.
+
+QUICK TEST WITHOUT A DAW
+Double-click "Kick Control.exe". If Windows shows "Windows protected your PC",
+click More info -> Run anyway. Set your audio device under Options, then play your MIDI keyboard.
+
+HOW TO PLAY IT
+- Program the kick in the channel rack or the piano roll, as usual. Every note fires one kick.
+- C5 (FL's default channel-rack note) plays the kick at the pitch set by TUNE.
+  Other notes transpose it (C6 = an octave up). Note length doesn't matter in v0.1.
+- Velocity doesn't change the level (every hit is the same, like a drum machine).
+
+KICK PAGE
+BODY (the synth kick: a sine wave that drops in pitch)
+  TUNE        the final pitch, in notes. Set it to your track's key (FL note names: C5 = middle C).
+  PITCH       how far above TUNE the pitch starts. More = a sharper "zap".
+  PITCH TIME  how fast it falls. Short = tight and clicky, long = boomy.
+  HOLD        how long it stays at full level before fading.
+  DECAY       how long it takes to fade out.
+  PUNCH       transient shaper: a harder hit at the start, same body.
+CLICK (a short transient on top)
+  NOISE = 909-style noise burst. SNAP = a very fast pitch zap (tight trance / psy "tok").
+  LEVEL, TONE (dark..bright), LENGTH.
+SCOPE
+  CH1 (bright) = the kick exactly as it leaves the plugin, effects and volume included.
+  CH2 (thin) = the pitch drop. PEAK changes colour when the kick gets near 0 dB.
+  It redraws as you turn knobs. A beam sweeps across while a kick plays.
+SAMPLE (optional layer under the synth)
+  LOAD, click the display, or drag a WAV / AIFF / FLAC onto the SAMPLE panel.
+  The sample is levelled to 0 dB and its silent start is trimmed, so it lines up with the synth.
+  SYNTH / SAMPLE = the blend. PITCH = sample pitch. START skips the start of the sample
+  (to line it up or remove its own click). DECAY also shortens the sample.
+  The plugin remembers where the file is. If you move or delete the file, the display says MISSING.
+
+FX PAGE
+DRIVE (4x oversampled, so heavy settings stay clean)
+  SOFT round, HARD aggressive, TUBE warm, FOLD metallic, CRUSH lo-fi.
+  DRIVE = how hard, TONE = low-pass after the distortion, MIX = clean..distorted.
+EQ
+  LOW CUT removes sub below the frequency (OFF at 20 Hz).
+  LOW = shelf at 100 Hz, MID = bell at 350 Hz (cut it for a cleaner kick), HIGH = shelf at 5 kHz.
+GLUE + OUT
+  COMP fattens the body and keeps the click. CLIP adds loudness and edge.
+  OUT bar (bottom right): drag the white line for the volume. Double-click resets it.
+
+PRESETS
+- Arrows next to the preset name step through presets. Click the name for the full list.
+- Factory: INIT, 909 TECHNO, DRIVEN TECHNO, TRANCE PUNCH, TRANCE ROUND, PSYTRANCE, FULL-ON PSY.
+  They are starting points, level-matched so switching doesn't jump in loudness.
+  Factory presets keep your loaded sample (set SAMPLE to 0 to hear only the synth).
+- Click the name -> "Save current sound...", type a name, press Enter. Your presets (U1, U2...)
+  also remember the sample file. They live in C:\Users\<you>\AppData\Roaming\Kick Control\Presets.
+
+THE INTERFACE
+- Click the smiley logo (top left) to switch theme: Phosphor Lab -> Matrix -> Kawaii (same as Squelch).
+- Double-click any knob to reset it. Drag the window's bottom-right corner to resize.
+- The RUMBLE tab is greyed out: the rumble section arrives in v0.2.
+
+COMING NEXT (v0.2)
+- RUMBLE section: reverb -> distortion -> filter -> ducking, with a Phase/Offset control.
+- RUMBLE LENGTH: Note (follows the note length in the piano roll) or Auto (until the next beat).
+- OUTPUT MODE: Kick + Rumble / Kick only / Rumble only, so you can run two instances on two mixer tracks.
+- Rumble, hard techno, industrial and hard trance (reverse bass) presets.
