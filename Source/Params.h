@@ -24,7 +24,7 @@ inline const char* const styleNames[] = { "PEAK TIME", "HYPNOTIC", "HARD TECHNO"
 constexpr int numStyles = 7;
 
 // global parameter indices
-enum GlobalParam { gStyle, gDuck, gSwell, gLength, gRoll, gSync, gLowCut, gHighCut, gAlign, gFlip, gPunch, gRumble, gClip, gVolume, numGlobal };
+enum GlobalParam { gStyle, gDuck, gSwell, gLength, gRoll, gSync, gLowCut, gHighCut, gAlign, gFlip, gPunch, gRumble, gClip, gVolume, gOutput, numGlobal };
 // per-chain parameter indices
 enum ChainParam { cOn, cSolo, cOrder, cSpaceOn, cEchoOn, cDriveOn, cFilterOn, cSpace, cPredelay, cDamp, cEchoDiv, cEchoFb, cEchoDark,
                   cDriveType, cDrive, cFilterType, cTone, cReso, cLevel, cTrim, numChainParams };
@@ -54,6 +54,7 @@ inline const std::vector<ParamDef>& paramDefs()
         d.push_back ({ "rumble", "Rumble", Unit::db, -60, 6, b.rumble, 0.1f, 2.5f, {}, true, true });
         d.push_back ({ "clip", "Clip", Unit::pct, 0, 1, b.clip, 0, 1, {}, true, true });
         d.push_back ({ "volume", "Volume", Unit::pct, 0, 1, b.volume, 0, 1, {}, false, true });
+        d.push_back ({ "output", "Output", Unit::choice, 0, 1, (float) b.output, 1, 1, { "KICK + RUMBLE", "RUMBLE ONLY" }, false, true });
 
         for (int c = 0; c < numChains; ++c)
         {
@@ -108,6 +109,7 @@ inline void applyParam (EngineParams& e, int index, float v)
             case gRumble:  b.rumble = v; break;
             case gClip:    b.clip = v; break;
             case gVolume:  b.volume = v; break;
+            case gOutput:  b.output = iv; break;
             default: break;
         }
         return;

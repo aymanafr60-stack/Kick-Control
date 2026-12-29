@@ -30,6 +30,8 @@ public:
     {
         const auto& f = proc.getScopeFrame();
         const auto src = proc.getScopeSource();
+        const bool ro = rumbleOnly();
+        if (ro != shownRumbleOnly) { shownRumbleOnly = ro; repaint(); }
         if (f.serial != shownSerial || f.length != shownLength || src != shownSource || f.input.data() != shownData)
         {
             shownSerial = f.serial; shownLength = f.length; shownSource = src; shownData = f.input.data();
@@ -113,8 +115,9 @@ public:
 
             // kick, then rumble on top
             const auto kickBand = band (punchCols), rumbleBand = band (rumbleCols);
-            g.setColour (t.phos.withAlpha (0.18f)); g.fillPath (kickBand);
-            glowStroke (g, kickBand, t.phos, 1.0f, mini ? 0.4f : 0.7f);
+            const float kickA = rumbleOnly() ? 0.35f : 1.0f;   // RUMBLE ONLY: the kick is drawn faintly, for reference
+            g.setColour (t.phos.withAlpha (0.18f * kickA)); g.fillPath (kickBand);
+            glowStroke (g, kickBand, t.phos.withAlpha (kickA), 1.0f, (mini ? 0.4f : 0.7f) * kickA);
             g.setColour (rc.withAlpha (0.55f)); g.fillPath (rumbleBand);
             glowStroke (g, rumbleBand, rc, 0.9f, mini ? 0.3f : 0.6f);
 
@@ -151,13 +154,13 @@ public:
             lab (mini ? "WAITING FOR A KICK" : "PLAY YOUR KICK THROUGH THE PLUGIN", W * 0.5f - 120.0f, H * 0.5f, juce::Justification::centred, t.phos, lh);
         else
         {
-            const juce::String kickTxt = "KICK " + dbText (kickPeakDb), rumbleTxt = "RUMBLE " + dbText (rumblePeakDb);
+            const juce::String kickTxt = rumbleOnly() ? juce::String ("KICK: NOT SENT") : "KICK " + dbText (kickPeakDb), rumbleTxt = "RUMBLE " + dbText (rumblePeakDb);
             lab (kickTxt, 6.0f, mini ? 11.0f : 14.0f, juce::Justification::centredLeft, t.phos, lh);
             lab (rumbleTxt, mini ? 110.0f : 6.0f, mini ? 11.0f : 28.0f, juce::Justification::centredLeft, rc, lh);
             lab (sourceText(), W - 6.0f, mini ? 11.0f : 14.0f, juce::Justification::centredRight, t.phos, lh);
             if (! mini)
             {
-                if (std::max (kickPeakDb, sumPeakDb) > -0.1f) lab ("OVER 0 DB: LOWER PUNCH OR USE CLIP", W - 6.0f, 28.0f, juce::Justification::centredRight, t.ghostA, lh);
+                if ((rumbleOnly() ? rumblePeakDb : std::max (kickPeakDb, sumPeakDb)) > -0.1f) lab ("OVER 0 DB: LOWER PUNCH OR USE CLIP", W - 6.0f, 28.0f, juce::Justification::centredRight, t.ghostA, lh);
                 lab ("HIT", 6.0f, H - 8.0f, juce::Justification::centredLeft, t.phos, lh);
                 lab ("1/2", W * 0.5f - 10.0f, H - 8.0f, juce::Justification::centredLeft, t.phos, lh);
                 lab ("NEXT BEAT", W - 6.0f, H - 8.0f, juce::Justification::centredRight, t.phos, lh);
@@ -173,6 +176,7 @@ public:
     }
 
 private:
+    bool rumbleOnly() const { return proc.apvts.getRawParameterValue ("output")->load() > 0.5f; }
     static juce::String dbText (float db) { return db <= -59.0f ? juce::String ("-INF") : juce::String (db, 1) + " DB"; }
 
     juce::String sourceText() const
@@ -236,6 +240,7 @@ private:
     uint32_t shownSerial = 0;
     int shownLength = -1;
     const float* shownData = nullptr;
+    bool shownRumbleOnly = false;
     KickProcessor::ScopeSource shownSource = KickProcessor::ScopeSource::none;
     std::vector<std::pair<float, float>> punchCols, rumbleCols;
     std::vector<float> gainCols;

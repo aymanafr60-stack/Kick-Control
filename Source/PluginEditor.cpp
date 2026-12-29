@@ -18,7 +18,7 @@ namespace layout
 }
 
 static const juce::String sep = juce::String::fromUTF8 (" \xc2\xb7 ");
-static const char* const version = "V0.3";
+static const char* const version = "V0.3.1";
 
 // ------------------------------------------------------------------ one chain's controls
 KickView::ChainControls::ChainControls (Skin& s, KickProcessor& p, int i, std::function<juce::RangedAudioParameter& (const std::string&)> prm)
@@ -55,8 +55,11 @@ KickView::KickView (KickProcessor& p, Skin& s)
       flip (s, "FLIP", param ("flip")),
       duck (s, param ("duck"), "DUCK"), swell (s, param ("swell"), "SWELL"), length (s, param ("length"), "LENGTH"),
       rollOff (s, "OFF"), roll8 (s, "1/8"), roll16 (s, "1/16"), syncHit (s, "HIT"), syncBeat (s, "BEAT"),
+      outBoth (s, "KICK + RUMBLE"), outRumble (s, "RUMBLE ONLY"),
       rollBox (s, { &rollOff, &roll8, &roll16 }, 3, 8, 8), syncBox (s, { &syncHit, &syncBeat }, 2, 8, 8),
+      outBox (s, { &outBoth, &outRumble }, 2, 8, 8),
       rollGroup (param ("roll"), { &rollOff, &roll8, &roll16 }), syncGroup (param ("sync"), { &syncHit, &syncBeat }),
+      outGroup (param ("output"), { &outBoth, &outRumble }),
       lowCut (s, param ("low_cut"), "LOW CUT"), highCut (s, param ("high_cut"), "HIGH CUT")
 {
     for (int i = 0; i < kc::numChains; ++i)
@@ -80,7 +83,7 @@ KickView::KickView (KickProcessor& p, Skin& s)
             rumblePage.push_back (comp);
     }
     rumblePage.insert (rumblePage.begin(), { &style, &generateBtn, &undoBtn, &miniScope });
-    blendPage = { &bigScope, &punch, &rumble, &align, &clip, &flip, &duck, &swell, &length, &rollBox, &syncBox, &lowCut, &highCut };
+    blendPage = { &bigScope, &punch, &rumble, &align, &clip, &flip, &outBox, &duck, &swell, &length, &rollBox, &syncBox, &lowCut, &highCut };
 
     for (auto* c : rumblePage) addChildComponent (c);
     for (auto* c : blendPage)  addChildComponent (c);
@@ -117,6 +120,10 @@ KickView::KickView (KickProcessor& p, Skin& s)
     roll16.setTooltip ("The dip repeats every 1/16: the classic rolling rumble");
     syncHit.setTooltip ("The shape starts on every kick it hears (works with any pattern)");
     syncBeat.setTooltip ("The shape starts on every beat of the project grid, even without a kick");
+    outBoth.setTooltip ("Your kick and the rumble come out of this track");
+    outRumble.setTooltip ("Only the rumble comes out (your kick still drives it). For a separate rumble track: send your kick track to a second track and put Kick Control there on RUMBLE ONLY");
+    outGroup.onChange = [this] (int v) { punch.setAlpha (v == 1 ? 0.35f : 1.0f); };
+    punch.setAlpha (proc.apvts.getRawParameterValue ("output")->load() > 0.5f ? 0.35f : 1.0f);
     lowCut.setTooltip ("Removes the rumble below this frequency (keeps the sub for your kick)");
     highCut.setTooltip ("Removes the rumble above this frequency (keeps it out of your bass and synths)");
 
@@ -224,7 +231,8 @@ void KickView::resized()
     placeKnob (rumble, 694, 192, 56);
     placeKnob (align, 806, 197, 46);
     placeKnob (clip, 914, 197, 46);
-    flip.setBounds (758, 300, 96, 34);
+    flip.setBounds (866, 300, 96, 34);
+    outBox.setBounds (532, 300, 316, 34);
     placeKnob (duck, 82, 452, 46);
     placeKnob (swell, 182, 452, 46);
     placeKnob (length, 282, 452, 46);
@@ -341,7 +349,7 @@ void KickView::paintStatic (juce::Graphics& g)
         drawSection (g, layout::bandPanel, "BAND", "RUMBLE ONLY", skin);
         caption ("ROLL", 352.0f, 393.0f);
         caption ("SYNC", 352.0f, 457.0f);
-        body ("PUNCH only sets your kick's level. ALIGN and FLIP fix a hollow low end.", { 532, 296, 214, 52 }, 3);
+        caption ("OUTPUT", 532.0f, 282.0f);
         body ("LENGTH empties the reverb before the next kick: no bleeding.", { 556, 470, 84, 62 }, 5);
     }
 
@@ -403,6 +411,7 @@ void KickView::paintStatus (juce::Graphics& g)
         const bool beatSync = proc.apvts.getRawParameterValue ("sync")->load() > 0.5f;
         status = juce::String (beatSync ? "SYNC: BEAT GRID" : "SYNC: KICK HITS") + sep + juce::String (juce::roundToInt (proc.getTempo())) + " BPM"
                + (proc.hasHostTempo() ? juce::String() : juce::String (" (NO HOST)"));
+        if (proc.apvts.getRawParameterValue ("output")->load() > 0.5f) status += sep + "RUMBLE ONLY";
     }
     g.setColour (t.footText.withMultipliedAlpha (toast.isNotEmpty() ? 1.0f : 0.7f));
     g.setFont (skin.mono (10.5f, false, 0.12f));

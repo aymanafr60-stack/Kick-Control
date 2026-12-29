@@ -98,6 +98,7 @@ struct BlendParams
     float rumble = 0.0f;          // dB
     float clip = 0.0f;            // 0..1
     float volume = 0.7f;          // 0..1 (0.7 = unity)
+    int   output = 0;             // 0 = kick + rumble, 1 = rumble only (for a separate rumble track)
 };
 
 struct EngineParams
@@ -269,7 +270,7 @@ public:
         bool anySolo = false;
         for (auto& c : p.chain) anySolo = anySolo || (c.on && c.solo);
 
-        if (first) { sPunch = dbToGain (b.punch); sRumble = dbToGain (b.rumble); sVol = volGain (b.volume); first = false; }
+        if (first) { sPunch = dbToGain (b.punch); sRumble = dbToGain (b.rumble); sVol = volGain (b.volume); sKickOut = b.output == 1 ? 0.0f : 1.0f; first = false; }
         const float sm = 1.0f - std::exp (-1.0f / (0.01f * (float) fs));
         const float duckDown = 1.0f - std::exp (-1.0f / (0.001f * (float) fs));
         const float duckUp = 1.0f - std::exp (-1.0f / (0.003f * (float) fs));
@@ -347,7 +348,8 @@ public:
             sRumble += (dbToGain (b.rumble) - sRumble) * sm;
             sVol    += (volGain (b.volume) - sVol) * sm;
             const float rumbleOut = r * g * sRumble;
-            float oL = dL * sPunch + rumbleOut, oR = dR * sPunch + rumbleOut;
+            sKickOut += ((b.output == 1 ? 0.0f : 1.0f) - sKickOut) * sm;   // RUMBLE ONLY: the kick still drives everything, it just isn't sent out
+            float oL = dL * sPunch * sKickOut + rumbleOut, oR = dR * sPunch * sKickOut + rumbleOut;
 
             // ---- clip: pushes up to +12 dB into a soft-knee clipper (untouched below -6 dB, ceiling -0.3 dB)
             if (b.clip > 0.001f)
@@ -456,7 +458,7 @@ private:
     float lastLowCut = -1.0f, lastHighCut = -1.0f;
 
     int sinceTrig = -1;
-    float gain = 1.0f, sPunch = 1.0f, sRumble = 1.0f, sVol = 1.0f;
+    float gain = 1.0f, sPunch = 1.0f, sRumble = 1.0f, sVol = 1.0f, sKickOut = 1.0f;
     std::atomic<uint32_t> hits { 0 };
 
     std::array<ScopeFrame, 2> frames;

@@ -67,6 +67,12 @@ int main (int argc, char** argv)
                      std::abs (proc.apvts.getRawParameterValue ("c2_space")->load() - c2) < 1e-6f ? "yes" : "NO", proc.randomizeChain (1) ? "NO" : "yes");
         proc.setLocked (1, false);
 
+        // OUTPUT switch survives a preset change and mutes only the kick
+        if (auto* o = proc.apvts.getParameter ("output")) o->setValueNotifyingHost (1.0f);
+        proc.loadPreset (2);
+        std::printf ("OUTPUT kept through preset change: %s\n", proc.apvts.getRawParameterValue ("output")->load() > 0.5f ? "yes" : "NO");
+        if (auto* o = proc.apvts.getParameter ("output")) o->setValueNotifyingHost (0.0f);
+
         juce::MemoryBlock state;
         proc.loadPreset (3);
         const float tone = proc.apvts.getRawParameterValue ("c1_tone")->load();
@@ -78,6 +84,7 @@ int main (int argc, char** argv)
     }
 
     proc.loadPreset (1);
+    if (auto* o = proc.apvts.getParameter ("output")) o->setValueNotifyingHost (1.0f);
     feed (proc, kick, 4, sr, 130.0f);
     proc.pollScope();
     const char* themes[] = { "phosphor", "matrix", "kawaii" };

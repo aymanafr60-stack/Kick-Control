@@ -163,6 +163,21 @@ int main (int argc, char** argv)
         }
     }
 
+    // ---- OUTPUT: RUMBLE ONLY sends exactly the rumble (same as PUNCH off), the kick still drives it
+    std::printf ("\noutput switch:\n");
+    {
+        const float bpm = 135; const int beat = (int) (sr * 60 / bpm);
+        const auto in = pattern (ref, beat, { 0, 1, 2, 3 }, 4);
+        auto v = factoryPreset (1);
+        auto a = v; a[gPunch] = -60;
+        auto b = v; b[gOutput] = 1;
+        const auto ra = run (a, in, sr, bpm), rb = run (b, in, sr, bpm);
+        double d = 0; for (size_t i = 0; i < ra.size(); ++i) d = std::max (d, (double) std::abs (ra[i] - rb[i]));
+        double rms = rmsDb (rb, beat, beat * 3);
+        std::printf ("  RUMBLE ONLY vs PUNCH off: max difference %.1e, rumble level %.1f dB\n", d, rms);
+        if (d > 1e-4 || rms < -40) ok = false;
+    }
+
     // ---- BEAT sync follows the grid even when the kicks are off-grid
     std::printf ("\nBEAT sync:\n");
     {

@@ -1,4 +1,4 @@
-KICK CONTROL v0.3 — rumble generator for techno kicks (effect)
+KICK CONTROL v0.3.1 — rumble generator for techno kicks (effect)
 
 WHAT CHANGED IN v0.3
 Kick Control is now an EFFECT, like RumbleLab: it sits on your kick's mixer track.
@@ -49,6 +49,17 @@ LEVELS
   ALIGN   delays the rumble. If the low end sounds hollow or thin, try 2-10 ms.
   FLIP    flips the rumble's polarity. Try it if kick and rumble cancel each other.
   CLIP    soft clipper on kick + rumble for loudness. Leaves everything under -6 dB alone.
+  OUTPUT  KICK + RUMBLE: both come out of this track.
+          RUMBLE ONLY: only the rumble comes out (your kick still drives it). The scope still shows
+          your kick faintly so you can see where the rumble sits.
+
+KICK AND RUMBLE ON SEPARATE MIXER TRACKS (optional)
+  1. Your kick goes to mixer track 1 as usual (no Kick Control there). It goes to the master.
+  2. Select track 1, then LEFT-click the small arrow at the bottom of track 2.
+     Track 1 now goes to the master AND to track 2. (Not right-click "Route to this track only":
+     that would take your kick off the master.)
+  3. Put Kick Control on track 2 and set OUTPUT to RUMBLE ONLY.
+  Now kick and rumble have their own faders, EQ and effects. FL keeps them in time automatically.
 SHAPE (this is what makes it precise)
   DUCK    how far the rumble dips on each kick (100% = silent on the hit).
   SWELL   how long it takes to come back.
@@ -70,7 +81,7 @@ PRESETS
 INIT, PEAK TIME, HYPNOTIC, HARD TECHNO, INDUSTRIAL, DUB TECHNO, ROLLING 1/16, HARD TRANCE SWELL.
 Save your own with the preset name -> "Save current sound...". They live in
 C:\Users\<you>\AppData\Roaming\Kick Control\Rumble Presets.
-SYNC, SOLO and the output volume are not changed when you switch presets.
+SYNC, OUTPUT, SOLO and the output volume are not changed when you switch presets.
 
 THE INTERFACE
 - Click the smiley logo (top left) to switch theme: Phosphor Lab -> Matrix -> Kawaii.

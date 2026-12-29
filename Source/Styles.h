@@ -133,7 +133,7 @@ inline ChainMeasure measureChain (const std::vector<float>& values, int chain, c
     }
     v[(size_t) chainParamIndex (chain, cLevel)] = 0.0f;
     v[(size_t) chainParamIndex (chain, cTrim)] = 0.0f;
-    v[gPunch] = -60.0f; v[gRumble] = 0.0f; v[gClip] = 0.0f; v[gVolume] = 0.7f; v[gSync] = 0.0f;
+    v[gPunch] = -60.0f; v[gRumble] = 0.0f; v[gClip] = 0.0f; v[gVolume] = 0.7f; v[gSync] = 0.0f; v[gOutput] = 0.0f;
 
     RumbleEngine e;
     e.prepare (sr);
@@ -185,7 +185,7 @@ constexpr float rumbleBusUnderKickDb = 2.5f;
 inline void limitRumbleBus (std::vector<float>& v, const std::vector<float>& kick, double sr, float bpm)
 {
     auto w = v;
-    w[gPunch] = -60.0f; w[gRumble] = 0.0f; w[gClip] = 0.0f; w[gVolume] = 0.7f; w[gSync] = 0.0f;
+    w[gPunch] = -60.0f; w[gRumble] = 0.0f; w[gClip] = 0.0f; w[gVolume] = 0.7f; w[gSync] = 0.0f; w[gOutput] = 0.0f;
     for (int c = 0; c < numChains; ++c) w[(size_t) chainParamIndex (c, cSolo)] = 0.0f;
     RumbleEngine e;
     e.prepare (sr);

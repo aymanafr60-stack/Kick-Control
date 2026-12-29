@@ -59,9 +59,9 @@ private:
     Knob punch, rumble, align, clip;
     kc::ui::ParamToggleButton flip;
     Knob duck, swell, length;
-    Btn rollOff, roll8, roll16, syncHit, syncBeat;
-    kc::ui::SegmentBox rollBox, syncBox;
-    kc::ui::ChoiceGroup rollGroup, syncGroup;
+    Btn rollOff, roll8, roll16, syncHit, syncBeat, outBoth, outRumble;
+    kc::ui::SegmentBox rollBox, syncBox, outBox;
+    kc::ui::ChoiceGroup rollGroup, syncGroup, outGroup;
     Knob lowCut, highCut;
 
     std::vector<juce::Component*> rumblePage, blendPage;
