@@ -1,18 +1,22 @@
 # Kick Control
 
-A VST3 kick designer for techno and trance, built to match [Squelch](https://github.com/aymanafr60-stack/Juice-Acid) (same themes, knobs and fonts).
+A rumble generator for techno kicks, as an effect (VST3 + standalone), with the same look as [Squelch](https://github.com/aymanafr60-stack/Juice-Acid). Put it on your kick's mixer track: the kick passes through untouched and the plugin builds a rumble from it.
 
-**Kick**: synth kick (sine with pitch drop), click layer (noise or snap), optional sample layer, transient punch, 4x oversampled drive (soft / hard / tube / fold / crush), EQ, compressor, clipper, live scope.
+**v0.3**
+- Up to 3 rumble chains, each SPACE (reverb), ECHO (tempo-synced), DRIVE (6 types, 4x oversampled) and FILTER in any order
+- GENERATE by style (peak time, hypnotic, hard techno, industrial, dub techno, rolling, hard trance), ROLL per chain, LOCK, UNDO
+- Every roll is auto-levelled against your kick; the rumble never peaks above 3/4 of the kick
+- Per-beat SHAPE: duck, swell, length with choke (reverb and echo are emptied before the next kick), 1/8 and 1/16 rolls, sync to the kick hits or the beat grid
+- Band (low/high cut), align, flip, punch/rumble levels, soft clipper
+- Scope: kick and rumble in two colours, where the rumble starts and stops, levels; live or preview
 
-**Rumble (v0.2)**: built from the kick (reverb, drive, 24 dB low-pass, ducking with swell, offset), cut by note length, by the next beat, or free; kick-only / rumble-only output for a two-instance setup.
-
-**Presets**: 12 level-matched starting points: 909 techno, driven techno, trance, psytrance, rumble peak time, hypnotic rumble, hard techno, industrial, hard trance reverse.
+v0.1-v0.2 (synth kick instrument) are in the git history.
 
 ## Download
-Every push to `main` builds the Windows plugin automatically. Open the **Actions** tab, click the latest green run and download **KickControl-Windows** at the bottom. Install steps are in `INSTALL.txt`.
+Every push to `main` builds the Windows plugin. Open **Actions**, click the latest green run, download **KickControl-Windows**. Install steps are in `INSTALL.txt`.
 
 ## Developer notes
-- `Source/KickEngine.h` is the whole sound engine, in plain C++ (no JUCE).
-- `tools/render_test.cpp` renders every preset to WAV and checks levels, pitch and stability:
+- `Source/Dsp.h`, `Source/RumbleEngine.h`: the whole engine, plain C++ (no JUCE). `Source/Styles.h`: generator, styles, presets.
+- `tools/render_test.cpp`: offline tests (untouched kick, hit detection, choke, roll safety, CPU):
   `g++ -O2 -std=c++17 -ISource tools/render_test.cpp -o render_test && ./render_test`
-- `-DKC_TOOLS=ON` builds `KickShots`, which saves screenshots of every theme and page.
+- `-DKC_TOOLS=ON` builds `KickShots`: plugin self-test + screenshots of every theme and page.

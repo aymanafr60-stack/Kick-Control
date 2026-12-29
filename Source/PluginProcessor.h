@@ -1,8 +1,71 @@
 #pragma once
 
 #include <juce_audio_utils/juce_audio_utils.h>
-#include "KickEngine.h"
-#include "Presets.h"
+#include "Styles.h"
+
+// Renders scope previews off the audio thread: your last kick (or a reference kick) through the current settings.
+class PreviewRenderer : private juce::Thread
+{
+public:
+    PreviewRenderer() : juce::Thread ("Kick Control preview") { startThread (juce::Thread::Priority::low); }
+    ~PreviewRenderer() override { stopThread (2000); }
+
+    void request (const std::vector<float>& values, const std::vector<float>& kick, double sr, float bpm)
+    {
+        const juce::ScopedLock sl (lock);
+        pendingValues = values; pendingKick = kick; pendingSr = sr; pendingBpm = bpm; hasRequest = true;
+        notify();
+    }
+
+    // true (and fills dst) when a new preview is ready
+    bool fetch (kc::ScopeFrame& dst)
+    {
+        const juce::ScopedLock sl (lock);
+        if (! hasResult) return false;
+        dst = result;
+        hasResult = false;
+        return true;
+    }
+
+private:
+    void run() override
+    {
+        while (! threadShouldExit())
+        {
+            wait (200);
+            std::vector<float> values, kick; double sr = 48000.0; float bpm = 130.0f;
+            {
+                const juce::ScopedLock sl (lock);
+                if (! hasRequest) continue;
+                values = pendingValues; kick = pendingKick; sr = pendingSr; bpm = pendingBpm; hasRequest = false;
+            }
+            values[kc::gSync] = 0.0f;   // previews find the kick by itself
+            kc::RumbleEngine e;
+            e.prepare (sr);
+            e.setTempo (bpm);
+            e.setParams (kc::paramsFromValues (values));
+            const int beat = (int) (sr * 60.0 / bpm);
+            std::vector<float> buf ((size_t) beat * 2 + kc::RumbleEngine::latency + 64, 0.0f);
+            for (int b = 0; b < 2; ++b)
+                for (int i = 0; i < beat && i < (int) kick.size(); ++i) buf[(size_t) (b * beat + i)] = kick[(size_t) i];
+            e.process (buf.data(), nullptr, (int) buf.size());
+            kc::ScopeFrame f;
+            if (e.copyLatestFrame (f, 0))
+            {
+                const juce::ScopedLock sl (lock);
+                result = std::move (f);
+                hasResult = true;
+            }
+        }
+    }
+
+    juce::CriticalSection lock;
+    std::vector<float> pendingValues, pendingKick;
+    double pendingSr = 48000.0;
+    float pendingBpm = 130.0f;
+    bool hasRequest = false, hasResult = false;
+    kc::ScopeFrame result;
+};
 
 class KickProcessor : public juce::AudioProcessor
 {
@@ -20,16 +83,15 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return JucePlugin_Name; }
-    bool acceptsMidi() const override { return true; }
+    bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 2.5; }
+    double getTailLengthSeconds() const override { return 6.0; }
 
-    // factory presets are also listed in the host's own preset menu
     int getNumPrograms() override { return kc::numFactoryPresets; }
     int getCurrentProgram() override { const int i = getPresetIndex(); return i < kc::numFactoryPresets ? i : 0; }
     void setCurrentProgram (int index) override { loadPreset (index); }
-    const juce::String getProgramName (int index) override;
+    const juce::String getProgramName (int index) override { return kc::factoryPresetName (index); }
     void changeProgramName (int, const juce::String&) override {}
 
     void getStateInformation (juce::MemoryBlock& destData) override;
@@ -38,48 +100,62 @@ public:
     // --- presets (factory first, then the user's own)
     void loadPreset (int index);
     int  getPresetIndex() const;
-    int  getNumPresetsTotal() const;
+    int  getNumPresetsTotal() const { return kc::numFactoryPresets + userPresetFiles.size(); }
     juce::String getPresetDisplayName (int index) const;
-    bool isUserPreset (int index) const { return index >= kc::numFactoryPresets; }
     bool saveUserPreset (const juce::String& name);
     juce::File getUserPresetFolder() const;
     void refreshUserPresets();
 
-    // --- sample layer (message thread only)
-    bool loadSample (const juce::File& file);   // false if the file can't be read
-    void clearSample();
-    juce::String getSampleName() const;          // empty when no sample is loaded
-    bool sampleMissing() const;                  // a saved sample path that no longer exists
-    kc::SamplePtr getSample() const { return std::atomic_load (&sample); }
+    // --- generator (message thread)
+    void generate();                  // all unlocked chains, current style
+    bool randomizeChain (int chain);  // false if the chain is locked
+    bool undo();                      // false if there's nothing to undo
+    bool canUndo() const { return ! history.empty(); }
+    bool isLocked (int chain) const;
+    void setLocked (int chain, bool locked);
+
+    // --- scope
+    void pollScope();                                   // call ~30x/s from the editor
+    const kc::ScopeFrame& getScopeFrame() const { return shownFrame; }
+    enum class ScopeSource { none, live, previewYourKick, previewReference };
+    ScopeSource getScopeSource() const { return shownSource; }
+    std::vector<float> getValues() const;               // every parameter, in table order
 
     // --- interface state
-    int  getTheme() const;   // 0 = phosphor lab, 1 = matrix, 2 = kawaii
+    int  getTheme() const;
     void setTheme (int theme);
-    int  getPage() const;    // 0 = kick, 1 = fx, 2 = rumble
+    int  getPage() const;   // 0 = rumble, 1 = blend
     void setPage (int page);
-
-    kc::KickParams readParams() const;  // the current knob settings, for the scope
+    float getTempo() const { const float t = hostTempo.load(); return t > 0.0f ? t : 130.0f; }
+    bool hasHostTempo() const { return hostTempo.load() > 0.0f; }
 
     std::atomic<float> outputPeak { 0.0f };
-    std::atomic<int>   lastNote { -1 };
-    std::atomic<int>   hitCounter { 0 };
-    std::atomic<int>   playheadSamples { -1 };  // samples since the current hit started (-1 = silent)
     std::atomic<double> currentSampleRate { 44100.0 };
-    std::atomic<float> hostTempo { 0.0f };          // 0 = no tempo from the host (standalone)
+    juce::uint32 hitCount() const { return engine.hitCount(); }
 
     juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
 private:
-    void resetSoundToDefaults();
-    void setParamValue (const juce::String& id, float value);
-    bool loadSampleFromPath (const juce::String& path);
+    void setValues (const std::vector<float>& values, bool presetOnly);
+    std::vector<float> kickForAnalysis() const;
+    void pushHistory();
 
-    kc::KickEngine engine;
-    kc::SamplePtr sample;                        // swapped atomically
-    std::vector<kc::SamplePtr> retiredSamples;   // old samples are freed here, never on the audio thread
-    std::vector<std::atomic<float>*> rawParams;  // kc::soundParamIds, then kc::settingParamIds
+    kc::RumbleEngine engine;
+    std::vector<std::atomic<float>*> raw;   // table order
+    std::vector<float> audioValues;         // reused every block (no allocation on the audio thread)
+    std::atomic<float> hostTempo { 0.0f };
     juce::Array<juce::File> userPresetFiles;
+    std::vector<std::vector<float>> history;
+
+    // scope
+    PreviewRenderer preview;
+    kc::ScopeFrame liveFrame, shownFrame;
+    ScopeSource shownSource = ScopeSource::none;
+    juce::uint32 lastLiveMs = 0;
+    std::vector<float> lastPreviewValues;
+    juce::uint32 lastPreviewRequestMs = 0;
+    bool haveYourKick = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KickProcessor)
 };

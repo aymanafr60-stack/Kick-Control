@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(KickControl VERSION 0.2.0)
+project(KickControl VERSION 0.3.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -15,16 +15,16 @@ FetchContent_MakeAvailable(JUCE)
 juce_add_plugin(KickControl
     COMPANY_NAME                "Aymane"
     PLUGIN_MANUFACTURER_CODE    Aymn
-    PLUGIN_CODE                 Kick
+    PLUGIN_CODE                 KcRb
     FORMATS                     VST3 Standalone
     PRODUCT_NAME                "Kick Control"
-    IS_SYNTH                    TRUE
-    NEEDS_MIDI_INPUT            TRUE
+    IS_SYNTH                    FALSE
+    NEEDS_MIDI_INPUT            FALSE
     NEEDS_MIDI_OUTPUT           FALSE
     IS_MIDI_EFFECT              FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD     FALSE
-    VST3_CATEGORIES             Instrument Drum)
+    VST3_CATEGORIES             Fx)
 
 # same look as Squelch: fonts, lit backgrounds and knob bodies for the three themes
 juce_add_binary_data(KickControlData SOURCES
@@ -74,7 +74,7 @@ if(KC_TOOLS)
     target_include_directories(KickShots PRIVATE Source)
     target_compile_definitions(KickShots PRIVATE
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_ALSA=0 JUCE_JACK=0
-        JucePlugin_Name="Kick Control" JucePlugin_IsSynth=1 JucePlugin_WantsMidiInput=1
+        JucePlugin_Name="Kick Control" JucePlugin_IsSynth=0 JucePlugin_WantsMidiInput=0
         JucePlugin_ProducesMidiOutput=0 JucePlugin_IsMidiEffect=0)
     target_link_libraries(KickShots PRIVATE KickControlData juce::juce_audio_utils
         juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)

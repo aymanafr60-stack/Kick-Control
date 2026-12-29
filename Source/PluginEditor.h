@@ -2,10 +2,10 @@
 
 #include "PluginProcessor.h"
 #include "Ui.h"
-#include "KickUi.h"
+#include "RumbleUi.h"
 
-// Everything is laid out on a fixed 1000 x 600 canvas (same as Squelch), then scaled to the window size.
-class KickView : public juce::Component, public juce::FileDragAndDropTarget
+// Laid out on a fixed 1000 x 600 canvas (same as Squelch), scaled to the window size.
+class KickView : public juce::Component
 {
 public:
     KickView (KickProcessor&, kc::ui::Skin&);
@@ -14,12 +14,8 @@ public:
     void resized() override;
     void mouseUp (const juce::MouseEvent&) override;
 
-    // dropping a sample anywhere on the SAMPLE panel loads it
-    bool isInterestedInFileDrag (const juce::StringArray& files) override;
-    void filesDropped (const juce::StringArray& files, int x, int y) override;
-
-    void tick();          // ~30x per second
-    void themeChanged();  // rebuild the cached background
+    void tick();
+    void themeChanged();
     std::function<void()> onThemeToggle;
 
     static constexpr int canvasW = 1000, canvasH = 600;
@@ -28,10 +24,18 @@ private:
     using Btn = kc::ui::Btn;
     using Knob = kc::ui::Knob;
 
-    juce::RangedAudioParameter& param (const char* id);
-    float value (const char* id) const;
+    struct ChainControls
+    {
+        ChainControls (kc::ui::Skin& s, KickProcessor& p, int index, std::function<juce::RangedAudioParameter& (const std::string&)> param);
+        kc::ui::ToggleSwitch onSwitch;
+        kc::ui::ParamToggleButton solo;
+        Btn lock, roll;
+        kc::ui::ModuleStrip strip;
+        Knob space, drive, tone, level;
+    };
+
+    juce::RangedAudioParameter& param (const std::string& id);
     void setPage (int page);
-    void loadSampleFile (const juce::File& f);
     void showToast (const juce::String& text);
     void paintStatic (juce::Graphics&);
     void paintStickers (juce::Graphics&);
@@ -40,49 +44,32 @@ private:
     KickProcessor& proc;
     kc::ui::Skin& skin;
 
-    // header
-    Btn tabKick, tabFx, tabRumble;
+    Btn tabRumble, tabBlend;
     kc::ui::PresetBar presetBar;
     kc::ui::OutMeter meter;
 
-    // kick page
-    Knob tune, punch, pitchAmt, pitchTime, hold, decay;
-    kc::ui::KickScope scope;
-    Btn noise, snap;
-    kc::ui::SegmentBox clickTypeBox;
-    Knob clickLvl, clickTone, clickLen;
-    Btn loadBtn, clearBtn;
-    kc::ui::SampleSlot slot;
-    Knob synthLvl, smpLvl, smpPitch, smpStart;
-
-    // fx page
-    kc::ui::ToggleSwitch driveSwitch;
-    Btn soft, hard, tube, fold, crush;
-    kc::ui::SegmentBox driveTypeBox;
-    Knob drive, driveTone, driveMix;
-    Knob lowCut, eqLow, eqMid, eqHigh;
-    Knob comp, clip;
-
     // rumble page
-    kc::ui::ToggleSwitch rumbleSwitch;
-    Knob rmbSize, rmbDrive, rmbFilter, rmbLevel;
-    kc::ui::KickScope rumbleScope;
-    Btn lenNote, lenAuto, lenFree;
-    kc::ui::SegmentBox lengthBox;
-    Knob rmbDuck, rmbSwell, rmbOffset;
-    Btn outBoth, outKick, outRumble;
-    kc::ui::SegmentBox outBox;
+    kc::ui::StyleSelector style;
+    Btn generateBtn, undoBtn;
+    kc::ui::RumbleScope miniScope;
+    std::vector<std::unique_ptr<ChainControls>> chains;
 
-    kc::ui::ChoiceGroup clickTypeGroup, driveTypeGroup, lengthGroup, outGroup;
+    // blend page
+    kc::ui::RumbleScope bigScope;
+    Knob punch, rumble, align, clip;
+    kc::ui::ParamToggleButton flip;
+    Knob duck, swell, length;
+    Btn rollOff, roll8, roll16, syncHit, syncBeat;
+    kc::ui::SegmentBox rollBox, syncBox;
+    kc::ui::ChoiceGroup rollGroup, syncGroup;
+    Knob lowCut, highCut;
 
-    std::vector<juce::Component*> kickPage, fxPage, rumblePage;
+    std::vector<juce::Component*> rumblePage, blendPage;
     int page = 0;
-    int lastPresetShown = -1, lastHits = 0;
-    juce::String lastSampleShown;
+    int lastPresetShown = -1;
+    juce::uint32 lastHits = 0, hitLedUntil = 0, toastUntil = 0;
     float meterLevel = 0.0f;
-    juce::uint32 hitLedUntil = 0;
     juce::String toast;
-    juce::uint32 toastUntil = 0;
 
     juce::Image background;
     float backgroundScale = 0.0f;
@@ -93,11 +80,10 @@ class KickEditor : public juce::AudioProcessorEditor, private juce::Timer
 public:
     explicit KickEditor (KickProcessor&);
     ~KickEditor() override;
-
     void resized() override;
 
 private:
-    void timerCallback() override { view.tick(); }
+    void timerCallback() override { proc.pollScope(); view.tick(); }
     void applyTheme();
 
     KickProcessor& proc;

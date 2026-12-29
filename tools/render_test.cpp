@@ -1,11 +1,11 @@
-// Offline test for the kick engine: renders every factory preset to a WAV
-// (4 hits at the given tempo) and prints level, length and pitch measurements.
-// Build: g++ -O2 -std=c++17 -I../Source render_test.cpp -o render_test
-// Usage: ./render_test [outdir]
-#include "Presets.h"
+// Offline tests for the v0.3 rumble engine. Build:
+//   g++ -O2 -std=c++17 -ISource tools/render_test.cpp -o render_test && ./render_test [outdir]
+#include "Styles.h"
+#include <chrono>
 #include <cstdio>
 #include <string>
-#include <vector>
+
+using namespace kc;
 
 static void writeWav (const std::string& path, const std::vector<float>& data, int sr)
 {
@@ -21,172 +21,186 @@ static void writeWav (const std::string& path, const std::vector<float>& data, i
     std::fclose (f);
 }
 
-// one hit, returned without the resampler latency
-static std::vector<float> renderHit (const kc::KickParams& p, int sr, int len, int note = 60)
+static double rmsDb (const std::vector<float>& x, int a, int b)
 {
-    kc::KickEngine e;
-    e.prepare (sr);
-    e.setParams (p);
-    e.noteOn (note);
-    std::vector<float> out ((size_t) len);
-    for (int i = 0; i < kc::KickEngine::latency; ++i) e.processSample();
-    for (auto& s : out) s = e.processSample();
-    return out;
+    double acc = 0; a = std::max (0, a); b = std::min ((int) x.size(), b);
+    for (int i = a; i < b; ++i) acc += (double) x[(size_t) i] * x[(size_t) i];
+    return 10.0 * std::log10 (acc / std::max (1, b - a) + 1e-12);
 }
 
-// frequency from zero crossings in a window starting at t (ms)
-static float pitchAt (const std::vector<float>& x, int sr, float ms, float winMs)
+// a kick track: the kick placed at the given beat positions
+static std::vector<float> pattern (const std::vector<float>& kick, int beat, const std::vector<float>& beats, int totalBeats)
 {
-    const int a = (int) (ms * 0.001f * sr), b = std::min ((int) x.size() - 1, a + (int) (winMs * 0.001f * sr));
-    int first = -1, last = -1, count = 0;
-    for (int i = a + 1; i < b; ++i)
-        if (x[(size_t) i - 1] < 0.0f && x[(size_t) i] >= 0.0f) { if (first < 0) first = i; last = i; ++count; }
-    if (count < 2) return 0.0f;
-    return (float) (count - 1) * (float) sr / (float) (last - first);
+    std::vector<float> t ((size_t) beat * totalBeats, 0.0f);
+    for (float b : beats)
+    {
+        const int at = (int) (b * (float) beat);
+        for (size_t i = 0; i < kick.size() && at + (int) i < (int) t.size(); ++i) t[(size_t) at + i] += kick[i];
+    }
+    return t;
+}
+
+static std::vector<float> run (const std::vector<float>& values, const std::vector<float>& in, double sr, float bpm)
+{
+    RumbleEngine e; e.prepare (sr); e.setTempo (bpm); e.setParams (paramsFromValues (values));
+    auto out = in;
+    for (size_t pos = 0; pos < out.size(); pos += 512)
+        e.process (out.data() + pos, nullptr, (int) std::min<size_t> (512, out.size() - pos));
+    return out;
 }
 
 int main (int argc, char** argv)
 {
     const std::string dir = argc > 1 ? argv[1] : ".";
-    const int sr = 48000;
+    const double sr = 48000.0;
     bool ok = true;
+    auto check = [&] (bool cond, const char* what) { std::printf ("  [%s] %s\n", cond ? "ok" : "FAIL", what); if (! cond) ok = false; };
 
-    // ---- latency check: the resampler's real delay must match KickEngine::latency
+    std::printf ("module orders:\n");
     {
-        kc::KickEngine e; e.prepare (sr);
-        kc::KickParams p; p.synthLevel = 0; p.clickLevel = 0; e.setParams (p);
-        // feed an impulse through the oversampled path by hand: use the click as a near-impulse instead
-        kc::KickParams q = p; q.clickLevel = 1.0f; q.clickType = 1; q.clickLen = 0.5f; q.clickTone = 1.0f; q.volume = 0.7071f;
-        e.setParams (q); e.noteOn (60);
-        int peakAt = 0; float peak = 0;
-        for (int i = 0; i < 200; ++i) { const float v = std::abs (e.processSample()); if (v > peak) { peak = v; peakAt = i; } }
-        std::printf ("latency: declared %d, click peak at sample %d\n", kc::KickEngine::latency, peakAt);
+        bool rt = true;
+        for (int i = 0; i < 24; ++i) rt = rt && indexFromOrder (orderFromIndex (i)) == i;
+        check (rt, "24 orders round-trip");
     }
 
-    std::printf ("\n%-15s %7s %7s %7s %8s %7s %7s %7s %7s\n", "preset", "peak", "rms120", "len40", "f@0.5ms", "f@10", "f@30", "f@80", "f@200");
-    for (int i = 0; i < kc::numFactoryPresets; ++i)
+    // ---- kicks to test with
+    const auto ref = makeReferenceKick (sr, (int) sr);
+    std::vector<float> boomy ((size_t) sr * 2);        // 808-style: long sustained tail
+    { double ph = 0; for (size_t i = 0; i < boomy.size(); ++i) { const float ms = (float) i / 48.0f; const float hz = 45.0f * std::pow (2.0f, 20.0f * std::exp (-ms / 15.0f) / 12.0f);
+        ph += hz / sr; boomy[i] = 0.8f * (float) std::sin (2 * piD * ph) * std::exp (-ms / 900.0f) * std::min (1.0f, ms / 0.5f); } }
+    std::vector<float> soft = ref; for (auto& s : soft) s *= 0.1f;   // a quiet kick (-20 dB)
+
+    // ---- untouched kick: no chains -> output = input, 24 samples later
+    std::printf ("\npunch passes untouched:\n");
     {
-        const auto& pr = kc::factoryPresets[i];
-        const auto p = kc::presetToParams (pr);
-        const auto hit = renderHit (p, sr, sr * 2);
+        auto v = defaultValues();
+        for (int c = 0; c < numChains; ++c) v[(size_t) chainParamIndex (c, cOn)] = 0;
+        const int beat = (int) (sr * 60 / 135);
+        const auto in = pattern (ref, beat, { 0, 1, 2, 3 }, 4);
+        const auto out = run (v, in, sr, 135);
+        double maxErr = 0;
+        for (size_t i = 0; i + RumbleEngine::latency < in.size(); ++i) maxErr = std::max (maxErr, (double) std::abs (out[i + RumbleEngine::latency] - in[i]));
+        std::printf ("  max difference vs input delayed %d samples: %.2e\n", RumbleEngine::latency, maxErr);
+        check (maxErr < 1e-5, "kick is bit-for-bit the same (only delayed)");
+    }
 
-        float peak = 0; double sum = 0; bool nan = false;
-        for (size_t k = 0; k < hit.size(); ++k)
+    // ---- hit detection
+    std::printf ("\nhit detection:\n");
+    auto detect = [&] (const std::vector<float>& in) { HitDetector d; d.prepare (sr); std::vector<int> at;
+        for (size_t i = 0; i < in.size(); ++i) if (d.process (in[i])) at.push_back ((int) i); return at; };
+    struct Case { const char* name; const std::vector<float>* kick; float bpm; std::vector<float> beats; };
+    const std::vector<Case> cases = {
+        { "4/4 reference kick, 135 bpm", &ref, 135, { 0, 1, 2, 3, 4, 5, 6, 7 } },
+        { "4/4 long 808-style tail, 140 bpm", &boomy, 140, { 0, 1, 2, 3, 4, 5, 6, 7 } },
+        { "broken beat (offbeat kicks)", &ref, 135, { 0, 1, 1.75f, 2.5f, 3, 4, 4.75f, 6 } },
+        { "quiet kick (-20 dB), 150 bpm", &soft, 150, { 0, 1, 2, 3, 4, 5, 6, 7 } },
+        { "fast 1/8 kicks, 145 bpm", &ref, 145, { 0, 0.5f, 1, 1.5f, 2, 2.5f, 3, 3.5f } },
+    };
+    for (const auto& c : cases)
+    {
+        const int beat = (int) (sr * 60 / c.bpm);
+        const auto at = detect (pattern (*c.kick, beat, c.beats, 9));
+        float worst = 0;
+        for (size_t i = 0; i < std::min (at.size(), c.beats.size()); ++i)
+            worst = std::max (worst, std::abs ((float) at[i] - c.beats[i] * (float) beat) / 48.0f);
+        std::printf ("  %-36s found %zu of %zu, worst timing %.2f ms\n", c.name, at.size(), c.beats.size(), worst);
+        if (at.size() != c.beats.size() || worst > 2.0f) ok = false;
+    }
+
+    // ---- factory presets: rumble level, choke, bleed after the last kick
+    std::printf ("\nfactory presets (reference kick, 135 bpm, 8 beats + 2 silent):\n");
+    std::printf ("  %-18s %8s %10s %12s %12s %8s\n", "preset", "peak", "rmb-kick", "last 2%", "after end", "ok");
+    {
+        const float bpm = 135; const int beat = (int) (sr * 60 / bpm);
+        const auto in = pattern (ref, beat, { 0, 1, 2, 3, 4, 5, 6, 7 }, 10);
+        const double kickDb = rmsDb (ref, 0, (int) (sr * 0.06));
+        for (int p = 0; p < numFactoryPresets; ++p)
         {
-            if (! std::isfinite (hit[k])) nan = true;
-            peak = std::max (peak, std::abs (hit[k]));
-            if (k < (size_t) (sr * 12 / 100)) sum += (double) hit[k] * hit[k];
+            const auto v = factoryPreset (p);
+            const auto out = run (v, in, sr, bpm);
+            auto vr = v; vr[gPunch] = -60;
+            const auto rumble = run (vr, in, sr, bpm);
+            float peak = 0; bool fin = true;
+            for (float s : out) { peak = std::max (peak, std::abs (s)); fin = fin && std::isfinite (s); }
+            const double rmb = rmsDb (rumble, beat * 3 + RumbleEngine::latency, beat * 4 + RumbleEngine::latency);
+            const double last = rmsDb (rumble, beat * 4 - beat / 50 + RumbleEngine::latency, beat * 4 + RumbleEngine::latency);
+            const double after = rmsDb (rumble, beat * 9, beat * 10);
+            const bool ring = v[gLength] >= 0.995f;
+            float rpk = 0; for (float x : rumble) rpk = std::max (rpk, std::abs (x));
+            float kpk = 0; for (float x : ref) kpk = std::max (kpk, std::abs (x));
+            const bool good = fin && peak <= 1.0f && rpk <= kpk * 0.8f && (ring || (last < rmb - 30 && after < -70));
+            std::printf ("  %-18s %8.2f %8.1f dB %9.1f dB %9.1f dB %8s  rumble peak %.2f%s\n", factoryPresetName (p), peak, rmb - kickDb, last, after, good ? "yes" : "NO", rpk, ring ? "  (RING)" : "");
+            if (! good) ok = false;
+            std::string name = factoryPresetName (p);
+            for (auto& ch : name) if (ch == ' ' || ch == '/') ch = '_';
+            writeWav (dir + "/" + name + ".wav", out, (int) sr);
+            writeWav (dir + "/" + name + "_rumble.wav", rumble, (int) sr);
         }
-        const float rmsDb = 10.0f * std::log10 ((float) (sum / (sr * 12 / 100)) + 1e-12f);
-        // length: last sample above -40 dB
-        int last = 0;
-        for (size_t k = 0; k < hit.size(); ++k) if (std::abs (hit[k]) > 0.01f) last = (int) k;
+    }
 
-        // pitch of the body alone (no click, no fx)
-        auto body = p; body.clickLevel = 0; body.driveOn = false; body.comp = 0; body.clip = 0; body.punch = 0;
-        body.lowCut = 20; body.eqLow = body.eqMid = body.eqHigh = 0; body.rmbOn = false;
-        const auto b = renderHit (body, sr, sr);
-        std::printf ("%-15s %7.2f %7.1f %6dms %8.0f %7.0f %7.0f %7.0f %7.0f%s\n", pr.name, peak, rmsDb, last * 1000 / sr,
-                     pitchAt (b, sr, 0.0f, 3.0f), pitchAt (b, sr, 10.0f, 10.0f), pitchAt (b, sr, 30.0f, 25.0f),
-                     pitchAt (b, sr, 80.0f, 60.0f), pitchAt (b, sr, 200.0f, 100.0f), nan ? "  NaN!" : "");
-        if (nan) ok = false;
-        // level matching: volume that would put rms120 at the target (gain is volume squared)
-        std::printf ("%17s suggested volume for -11 dB: %.3f\n", "", pr.values[25] /* volume */ * std::pow (10.0f, (-11.0f - rmsDb) / 40.0f));
-
-        // a bar of four hits at a genre tempo, for listening
-        static const float tempos[] = { 132, 132, 132, 138, 138, 145, 145, 135, 130, 150, 145, 150 };
-        const float bpm = i < 12 ? tempos[i] : 135.0f;
-        const int beat = (int) (sr * 60.0f / bpm);
-        kc::KickEngine e; e.prepare (sr); e.setParams (p); e.setTempo (bpm);
-        std::vector<float> bar ((size_t) beat * 8 + sr / 2);
-        for (size_t k = 0; k < bar.size(); ++k)
+    // ---- roll safety: every style x 30 seeds
+    std::printf ("\nGENERATE safety (7 styles x 30 rolls, rumble level vs kick body):\n");
+    {
+        const float bpm = 140; const int beat = (int) (sr * 60 / bpm);
+        const auto in = pattern (ref, beat, { 0, 1, 2, 3, 4, 5 }, 6);
+        const double kickDb = rmsDb (ref, 0, (int) (sr * 0.06));
+        for (int s = 0; s < numStyles; ++s)
         {
-            if (k % (size_t) beat == 0 && k < (size_t) beat * 8) e.noteOn (60);
-            if (k % (size_t) beat == (size_t) beat - 10) e.noteOff (60);
-            bar[k] = e.processSample();
-        }
-        if (p.rmbOn)
-        {
-            // rumble checks on the 3rd beat: dip right after the hit, back up mid-beat, silent just before the next hit
-            auto rmsAt = [&] (float fracFrom, float fracTo)
+            double lo = 1e9, hi = -1e9; float peakMax = 0; bool fin = true;
+            for (uint32_t seed = 1; seed <= 30; ++seed)
             {
-                double acc = 0; int cnt = 0;
-                for (int k = beat * 2 + (int) (fracFrom * beat); k < beat * 2 + (int) (fracTo * beat); ++k) { acc += (double) bar[(size_t) k] * bar[(size_t) k]; ++cnt; }
-                return 10.0f * std::log10 ((float) (acc / std::max (1, cnt)) + 1e-12f);
-            };
-            std::printf ("%17s rumble rms: 30-45%% of beat %.1f dB, 60-80%% %.1f dB, last 5 ms %.1f dB, bar peak %.2f\n", "",
-                         rmsAt (0.30f, 0.45f), rmsAt (0.60f, 0.80f), rmsAt (1.0f - 0.005f * sr / beat, 1.0f), *std::max_element (bar.begin(), bar.end()));
-        }
-        std::string name = pr.name;
-        for (auto& c : name) if (c == ' ' || c == '-') c = '_';
-        writeWav (dir + "/" + name + ".wav", bar, sr);
-    }
-
-    // ---- every drive type at full drive: finite, bounded
-    for (int t = 0; t < 5; ++t)
-    {
-        kc::KickParams p; p.driveOn = true; p.driveType = t; p.drive = 1.0f; p.comp = 1.0f; p.clip = 1.0f; p.volume = 1.0f;
-        p.eqLow = 12; p.eqHigh = 12; p.lowCut = 150; p.punch = 1.0f; p.clickLevel = 1.0f;
-        const auto h = renderHit (p, sr, sr);
-        float peak = 0; bool nan = false;
-        for (float v : h) { if (! std::isfinite (v)) nan = true; peak = std::max (peak, std::abs (v)); }
-        std::printf ("drive type %d extreme: peak %.3f%s\n", t, peak, nan ? " NaN!" : "");
-        if (nan || peak > 1.0f) ok = false;
-    }
-
-    // ---- fast retrigger: 1/32 notes at 150 bpm, check for jumps (clicks) at the cut
-    {
-        const auto p = kc::presetToParams (kc::factoryPresets[1]);
-        kc::KickEngine e; e.prepare (sr); e.setParams (p);
-        const int gap = (int) (sr * 60.0f / 150.0f / 8.0f);
-        float maxJump = 0, prev = 0;
-        std::vector<float> r ((size_t) gap * 8);
-        for (size_t k = 0; k < r.size(); ++k)
-        {
-            if (k % (size_t) gap == 0) e.noteOn (60);
-            r[k] = e.processSample();
-            if (k > 0) maxJump = std::max (maxJump, std::abs (r[k] - prev));
-            prev = r[k];
-        }
-        writeWav (dir + "/retrigger.wav", r, sr);
-        std::printf ("retrigger max sample jump: %.3f\n", maxJump);
-    }
-
-    // ---- transpose: note 72 should be an octave above note 60
-    {
-        auto p = kc::presetToParams (kc::factoryPresets[0]); p.clickLevel = 0; p.punch = 0;
-        const auto a = renderHit (p, sr, sr, 60), b = renderHit (p, sr, sr, 72);
-        std::printf ("transpose: C5 %.1f Hz, C6 %.1f Hz (expect x2)\n", pitchAt (a, sr, 150, 100), pitchAt (b, sr, 150, 100));
-    }
-
-    // ---- rumble modes on RUMBLE PEAK TIME at 135 bpm
-    {
-        auto base = kc::presetToParams (kc::factoryPresets[7]);
-        const float bpm = 135.0f; const int beat = (int) (sr * 60.0f / bpm);
-        auto run = [&] (int lengthMode, int outMode, int noteLen, const char* file)
-        {
-            auto p = base; p.rmbLength = lengthMode; p.outMode = outMode;
-            kc::KickEngine e; e.prepare (sr); e.setParams (p); e.setTempo (bpm);
-            std::vector<float> o ((size_t) beat * 4);
-            for (size_t k = 0; k < o.size(); ++k)
-            {
-                if (k % (size_t) beat == 0) e.noteOn (60);
-                if (k % (size_t) beat == (size_t) noteLen) e.noteOff (60);
-                o[k] = e.processSample();
+                auto v = defaultValues();
+                generate (v, s, seed * 7919u, { false, false, false }, ref, sr, bpm);
+                auto vr = v; vr[gPunch] = -60;
+                const auto rumble = run (vr, in, sr, bpm);
+                const auto out = run (v, in, sr, bpm);
+                for (float x : out) { fin = fin && std::isfinite (x); peakMax = std::max (peakMax, std::abs (x)); }
+                const double d = rmsDb (rumble, beat * 3, beat * 5) - kickDb;
+                lo = std::min (lo, d); hi = std::max (hi, d);
             }
-            writeWav (dir + "/" + file, o, sr);
-            // energy in the second half of beat 2
-            double acc = 0; for (int k = beat + beat / 2; k < beat * 2 - 200; ++k) acc += (double) o[(size_t) k] * o[(size_t) k];
-            return 10.0f * std::log10 ((float) (acc / (beat / 2 - 200)) + 1e-12f);
-        };
-        std::printf ("\nrumble second half of the beat:\n");
-        std::printf ("  AUTO, kick+rumble       %.1f dB\n", run (1, 0, beat - 10, "mode_auto.wav"));
-        std::printf ("  NOTE, 1/4 notes         %.1f dB\n", run (0, 0, beat - 10, "mode_note_long.wav"));
-        std::printf ("  NOTE, 1/8 notes         %.1f dB  (should be silent: note ended)\n", run (0, 0, beat / 2 - 2000, "mode_note_short.wav"));
-        std::printf ("  NOTE, channel-rack step %.1f dB  (should be silent)\n", run (0, 0, 200, "mode_note_step.wav"));
-        std::printf ("  FREE                    %.1f dB\n", run (2, 0, 200, "mode_free.wav"));
-        std::printf ("  KICK ONLY               %.1f dB  (no rumble: should be very low)\n", run (1, 1, beat - 10, "mode_kick_only.wav"));
-        std::printf ("  RUMBLE ONLY             %.1f dB\n", run (1, 2, beat - 10, "mode_rumble_only.wav"));
+            std::printf ("  %-12s rumble %6.1f .. %6.1f dB under/over kick, worst peak %.2f %s\n", styleNames[s], lo, hi, peakMax, fin ? "" : " NaN!");
+            if (! fin || peakMax > 1.3f || hi - lo > 9.5) ok = false;   // kick + rumble can pass 0 dB on some 1/16 rolls: the scope warns, CLIP fixes it
+        }
+    }
+
+    // ---- BEAT sync follows the grid even when the kicks are off-grid
+    std::printf ("\nBEAT sync:\n");
+    {
+        auto v = factoryPreset (1); v[gSync] = 1;
+        const float bpm = 128; const double spb = sr * 60 / bpm;
+        RumbleEngine e; e.prepare (sr); e.setTempo (bpm); e.setParams (paramsFromValues (v));
+        std::vector<float> buf (480, 0.0f);
+        const int blocks = (int) (spb * 4 / 480);
+        for (int b = 0; b < blocks; ++b) { e.setTransport (true, (double) b * 480 / spb); e.process (buf.data(), nullptr, 480); }
+        std::printf ("  triggers over 4 beats of silence while playing: %u (expect 4)\n", e.hitCount());
+        if (e.hitCount() != 4) ok = false;
+    }
+
+    // ---- CLIP: transparent below -6 dB, never above the ceiling
+    std::printf ("\nclip:\n");
+    {
+        auto v = defaultValues(); for (int c = 0; c < numChains; ++c) v[(size_t) chainParamIndex (c, cOn)] = 0;
+        v[gClip] = 0.0001f + 0.0f;
+        std::vector<float> quiet (4800), loud (4800);
+        for (int i = 0; i < 4800; ++i) { quiet[(size_t) i] = 0.45f * std::sin (i * 0.01f); loud[(size_t) i] = 3.0f * std::sin (i * 0.01f); }
+        v[gClip] = 0.0f; const auto q0 = run (v, quiet, sr, 135);
+        v[gClip] = 0.002f; const auto q1 = run (v, quiet, sr, 135);
+        double diff = 0; for (size_t i = 0; i < q0.size(); ++i) diff = std::max (diff, (double) std::abs (q0[i] - q1[i]));
+        v[gClip] = 1.0f; const auto l1 = run (v, loud, sr, 135);
+        float pk = 0; for (float x : l1) pk = std::max (pk, std::abs (x));
+        std::printf ("  below -6 dB, change %.1e; 3x overload, peak %.3f (ceiling 0.966)\n", diff, pk);
+        if (diff > 0.02 || pk > 0.967f) ok = false;
+    }
+
+    // ---- CPU: 10 s through the busiest preset
+    {
+        const auto v = factoryPreset (5);
+        const int beat = (int) (sr * 60 / 135);
+        const auto in = pattern (ref, beat, { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 }, 22);
+        const auto t0 = std::chrono::steady_clock::now();
+        const auto out = run (v, in, sr, 135);
+        const double secs = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
+        std::printf ("\nCPU: %.1f s of audio in %.3f s = %.1f%% of one core (mono rumble, 3 chains)\n", (double) in.size() / sr, secs, 100.0 * secs / ((double) in.size() / sr));
     }
 
     std::printf ("\n%s\n", ok ? "ALL OK" : "PROBLEMS FOUND");
