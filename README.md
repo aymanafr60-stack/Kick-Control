@@ -1,4 +1,4 @@
-# Kick Control
+# Kick Control V3
 
 A rumble generator for techno kicks, as an effect (VST3 + standalone), with the same look as [Squelch](https://github.com/aymanafr60-stack/Juice-Acid). Put it on your kick's mixer track: the kick passes through untouched and the plugin builds a rumble from it.
 

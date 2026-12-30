@@ -18,7 +18,7 @@ namespace layout
 }
 
 static const juce::String sep = juce::String::fromUTF8 (" \xc2\xb7 ");
-static const char* const version = "V0.3.1";
+static const char* const version = "V0.3.2";
 
 // ------------------------------------------------------------------ one chain's controls
 KickView::ChainControls::ChainControls (Skin& s, KickProcessor& p, int i, std::function<juce::RangedAudioParameter& (const std::string&)> prm)

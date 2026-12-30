@@ -1,4 +1,4 @@
-KICK CONTROL v0.3.1 — rumble generator for techno kicks (effect)
+KICK CONTROL V3 (v0.3.2) — rumble generator for techno kicks (effect)
 
 WHAT CHANGED IN v0.3
 Kick Control is now an EFFECT, like RumbleLab: it sits on your kick's mixer track.
@@ -7,11 +7,19 @@ The v0.2 instrument (synth kick + sample slot) is gone. If an old project used i
 plugin is missing; keep the v0.2 download if you still need those projects.
 
 INSTALL (VST3)
+The plugin is now called "Kick Control V3", so FL can't confuse it with the old v0.2 instrument.
 1. Close FL Studio.
-2. Delete the old "Kick Control.vst3" folder in C:\Program Files\Common Files\VST3
-   and copy the new one in.
-3. Open FL Studio -> Options -> Manage plugins -> Find more plugins (or "Start scan").
-4. Kick Control now appears under Effects, not Generators.
+2. In C:\Program Files\Common Files\VST3, DELETE the old "Kick Control.vst3" folder,
+   then copy in the new "Kick Control V3.vst3" folder.
+3. Open FL Studio -> Options -> Manage plugins. Tick "Verify plugins" and
+   "Rescan previously verified plugins", then start the scan.
+4. Find "Kick Control V3" in the list (it is an Effect) and click its STAR,
+   so it shows up when you click a mixer slot -> Select.
+   (Or drag it from Browser -> Plugin database -> Installed -> Effects -> VST3 onto a mixer slot.)
+5. If an old "Kick Control" still shows up under Generators, delete its files from
+   Documents\Image-Line\FL Studio\Presets\Plugin database\Installed\Generators\VST3\
+   Projects that used v0.3 / v0.3.1 ("Kick Control" effect): put Kick Control V3 back on the track
+   and pick your preset again.
 
 HOW TO USE IT (2 minutes)
 1. Program your kick in the channel rack as usual and route it to a mixer track.

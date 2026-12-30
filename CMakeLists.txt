@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(KickControl VERSION 0.3.1)
+project(KickControl VERSION 0.3.2)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -17,7 +17,7 @@ juce_add_plugin(KickControl
     PLUGIN_MANUFACTURER_CODE    Aymn
     PLUGIN_CODE                 KcRb
     FORMATS                     VST3 Standalone
-    PRODUCT_NAME                "Kick Control"
+    PRODUCT_NAME                "Kick Control V3"
     IS_SYNTH                    FALSE
     NEEDS_MIDI_INPUT            FALSE
     NEEDS_MIDI_OUTPUT           FALSE
@@ -74,7 +74,7 @@ if(KC_TOOLS)
     target_include_directories(KickShots PRIVATE Source)
     target_compile_definitions(KickShots PRIVATE
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_ALSA=0 JUCE_JACK=0
-        JucePlugin_Name="Kick Control" JucePlugin_IsSynth=0 JucePlugin_WantsMidiInput=0
+        JucePlugin_Name="Kick Control V3" JucePlugin_IsSynth=0 JucePlugin_WantsMidiInput=0
         JucePlugin_ProducesMidiOutput=0 JucePlugin_IsMidiEffect=0)
     target_link_libraries(KickShots PRIVATE KickControlData juce::juce_audio_utils
         juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)

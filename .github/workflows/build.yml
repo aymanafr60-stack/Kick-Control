@@ -21,8 +21,8 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path out | Out-Null
-          Copy-Item -Recurse "build/KickControl_artefacts/Release/VST3/Kick Control.vst3" out/
-          Copy-Item "build/KickControl_artefacts/Release/Standalone/Kick Control.exe" out/
+          Copy-Item -Recurse "build/KickControl_artefacts/Release/VST3/Kick Control V3.vst3" out/
+          Copy-Item "build/KickControl_artefacts/Release/Standalone/Kick Control V3.exe" out/
           Copy-Item INSTALL.txt out/
 
       - name: Upload
